@@ -106,11 +106,17 @@ const socketRef = useRef<Socket | null>(null);
 
 // Function to handle reading
 const handleMarkAllRead = async () => {
-  await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/notifications/mark-all-read`, {
-    method: 'PUT',
-    credentials: 'include'
-  });
-  setUnreadCount(0);
+  try {
+    const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/notifications/mark-all-read`, {
+      method: 'PUT',
+      credentials: 'include'
+    });
+    if (!res.ok) return;
+    setUnreadCount(0);
+    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true, read: true })));
+  } catch (err) {
+    console.error("Failed to mark notifications as read", err);
+  }
 };
   // Close dropdown or search modal on outside click
   useEffect(() => {
@@ -224,7 +230,6 @@ const handleMarkAllRead = async () => {
     className='p-2 border border-gray-200 rounded-xl hover:bg-gray-50 transition-colors relative shadow-xs' 
     onClick={() => {
       setIsNotificationsOpen(!isNotificationsOpen);
-      if (!isNotificationsOpen && unreadCount > 0) handleMarkAllRead();
     }}
   >
     <Bell size={18} className="text-gray-600"/>
@@ -241,6 +246,8 @@ const handleMarkAllRead = async () => {
       <Notifications
         notifications={notifications}
         onClose={() => setIsNotificationsOpen(false)}
+        unreadCount={unreadCount}
+        onMarkAllRead={handleMarkAllRead}
         canReceiveApprovals={user?.role === 'admin' || user?.userType === 'business_admin'}
       />
     </div>

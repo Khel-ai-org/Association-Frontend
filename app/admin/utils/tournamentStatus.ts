@@ -7,10 +7,24 @@
 
 export type TournamentLifecycleStatus = 'LIVE' | 'UPCOMING' | 'COMPLETED';
 
+// Tournament dates are whole days: it starts at 00:00 on the start date and stays live
+// until 23:59:59 on the end date (local time), not until midnight at the start of that day.
+function dayBound(value: string | null | undefined, endOfDay: boolean): Date | null {
+  if (!value) return null;
+  const [y, m, d] = value.slice(0, 10).split('-').map(Number);
+  if (!y || !m || !d) {
+    const fallback = new Date(value);
+    return Number.isNaN(fallback.getTime()) ? null : fallback;
+  }
+  return endOfDay ? new Date(y, m - 1, d, 23, 59, 59, 999) : new Date(y, m - 1, d, 0, 0, 0, 0);
+}
+export const tournamentStart = (v?: string | null) => dayBound(v, false);
+export const tournamentEnd = (v?: string | null) => dayBound(v, true);
+
 export function getTournamentLifecycleStatus(startDate?: string | null, endDate?: string | null): TournamentLifecycleStatus {
   const now = new Date();
-  const start = startDate ? new Date(startDate) : null;
-  const end = endDate ? new Date(endDate) : null;
+  const start = tournamentStart(startDate);
+  const end = tournamentEnd(endDate);
   if (start && end && now >= start && now <= end) return 'LIVE';
   if (start && now < start) return 'UPCOMING';
   return 'COMPLETED';

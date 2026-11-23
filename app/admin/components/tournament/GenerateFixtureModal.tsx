@@ -65,6 +65,21 @@ export default function GenerateFixtureModal({
     });
   }, [groupNames]);
 
+  // Bilateral series: the two teams are the series' teams, so pick them automatically.
+  // Only fills slots that are still empty or no longer exist, so a manual change is kept.
+  useEffect(() => {
+    if (!isOpen || !isBilateral || teams.length < 2) return;
+    setSeriesTeams((prev) => {
+      const ids = teams.map((t) => t.id);
+      const a = ids.includes(prev[0]) ? prev[0] : '';
+      const b = ids.includes(prev[1]) && prev[1] !== a ? prev[1] : '';
+      const free = ids.filter((id) => id !== a && id !== b);
+      const nextA = a || free.shift() || '';
+      const nextB = b || free.shift() || '';
+      return nextA === prev[0] && nextB === prev[1] ? prev : [nextA, nextB];
+    });
+  }, [isOpen, isBilateral, teams]);
+
   const successModal = (
     <StatusModal
       isOpen={showSuccess}

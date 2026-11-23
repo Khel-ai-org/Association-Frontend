@@ -8,11 +8,12 @@ import stadiumImage from '../../../../public/stadium.png';
 import { ChevronLeft, ChevronRight, PlusSquare, Edit3, CalendarDays } from 'lucide-react';
 import CreateTournamentModal from './CreateTournamentModal';
 import EditTournamentModal from './EditTournamentModal';
-import { getTournamentLifecycleStatus, TOURNAMENT_STATUS_BADGE, formatTournamentDateRange } from '../../utils/tournamentStatus';
+import { tournamentStart, tournamentEnd, getTournamentLifecycleStatus, TOURNAMENT_STATUS_BADGE, formatTournamentDateRange } from '../../utils/tournamentStatus';
 import MatchTypeFilter from './MatchTypeFilter';
 import TournamentWinner from './TournamentWinner';
 
 interface Tournament {
+  tournament_type?: string | null;
   id: string;
   name: string;
   location: string;
@@ -57,10 +58,10 @@ export default function ActiveTournaments() {
       const now = new Date();
 
       const sortedData = data.sort((a, b) => {
-        const aStart = new Date(a.startDate);
-        const aEnd = new Date(a.endDate);
-        const bStart = new Date(b.startDate);
-        const bEnd = new Date(b.endDate);
+        const aStart = tournamentStart(a.startDate) ?? new Date(NaN);
+        const aEnd = tournamentEnd(a.endDate) ?? new Date(NaN);
+        const bStart = tournamentStart(b.startDate) ?? new Date(NaN);
+        const bEnd = tournamentEnd(b.endDate) ?? new Date(NaN);
 
         const getStatusWeight = (start: Date, end: Date) => {
           if (now >= start && now <= end) return 0;
@@ -119,8 +120,8 @@ export default function ActiveTournaments() {
 
   const getProgress = (startStr: string, endStr: string) => {
     const now = new Date().getTime();
-    const start = new Date(startStr).getTime();
-    const end = new Date(endStr).getTime();
+    const start = tournamentStart(startStr)?.getTime() ?? NaN;
+    const end = tournamentEnd(endStr)?.getTime() ?? NaN;
     if (now < start) return 0;
     if (now > end) return 100;
     const total = end - start;
@@ -250,7 +251,7 @@ export default function ActiveTournaments() {
                       <span className="truncate">{formatTournamentDateRange(t.startDate, t.endDate)}</span>
                     </div>
                     {/* shown whenever the final has been decided, even if the tournament's end date hasn't passed yet */}
-                    {lifecycleStatus !== 'UPCOMING' && <TournamentWinner externalTournamentId={t.externalTournamentId} coreTournamentId={t.id} onResolved={(has) => setWinnerDeclared((prev) => (!!prev[t.id] === has ? prev : { ...prev, [t.id]: has }))} />}
+                    {lifecycleStatus !== 'UPCOMING' && <TournamentWinner externalTournamentId={t.externalTournamentId} coreTournamentId={t.id} isSeries={t.tournament_type === 'bilateral_series'} onResolved={(has) => setWinnerDeclared((prev) => (!!prev[t.id] === has ? prev : { ...prev, [t.id]: has }))} />}
 
                     <div className="pt-2">
                       <div className="flex items-center justify-between text-[10px]  text-slate-700 mb-1">

@@ -5,11 +5,12 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Search, ChevronLeft, ChevronRight, Users, MapPin, CalendarDays } from 'lucide-react';
 import stadiumImage from '../../../../public/stadium.png'; // Ensure this path is correct
-import { getTournamentLifecycleStatus, TOURNAMENT_STATUS_BADGE, formatTournamentDateRange } from '../../utils/tournamentStatus';
+import { tournamentStart, tournamentEnd, getTournamentLifecycleStatus, TOURNAMENT_STATUS_BADGE, formatTournamentDateRange } from '../../utils/tournamentStatus';
 import MatchTypeFilter from '../tournament/MatchTypeFilter';
 import TournamentWinner from '../tournament/TournamentWinner';
 
 interface Tournament {
+  tournament_type?: string | null;
   id: string;
   name: string;
   teamCount: number;
@@ -52,10 +53,10 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
 
           // Sort Logic: Live -> Upcoming -> Completed
           const sorted = (data as Tournament[]).sort((a, b) => {
-            const aStart = new Date(a.startDate);
-            const aEnd = new Date(a.endDate);
-            const bStart = new Date(b.startDate);
-            const bEnd = new Date(b.endDate);
+            const aStart = tournamentStart(a.startDate) ?? new Date(NaN);
+            const aEnd = tournamentEnd(a.endDate) ?? new Date(NaN);
+            const bStart = tournamentStart(b.startDate) ?? new Date(NaN);
+            const bEnd = tournamentEnd(b.endDate) ?? new Date(NaN);
 
             const getWeight = (start: Date, end: Date) => {
               if (now >= start && now <= end) return 0; // Live
@@ -114,8 +115,8 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
 
   const getProgress = (startStr: string, endStr: string) => {
     const now = new Date().getTime();
-    const start = new Date(startStr).getTime();
-    const end = new Date(endStr).getTime();
+    const start = tournamentStart(startStr)?.getTime() ?? NaN;
+    const end = tournamentEnd(endStr)?.getTime() ?? NaN;
     if (now < start) return 0;
     if (now > end) return 100;
     const total = end - start;
@@ -208,7 +209,7 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
                         <span className="truncate">{formatTournamentDateRange(t.startDate, t.endDate)}</span>
                       </div>
                       {/* shown whenever the final has been decided, even if the end date hasn't passed yet */}
-                      {lifecycleStatus !== 'UPCOMING' && <TournamentWinner externalTournamentId={t.externalTournamentId} coreTournamentId={t.id} />}
+                      {lifecycleStatus !== 'UPCOMING' && <TournamentWinner externalTournamentId={t.externalTournamentId} coreTournamentId={t.id} isSeries={t.tournament_type === 'bilateral_series'} />}
 
                       <div className="pt-2">
                         <div className="flex items-center justify-between text-[10px] text-slate-700 mb-1">

@@ -19,6 +19,7 @@ interface TournamentDetails {
   // off this, not the core tournamentId prop.
   externalTournamentId?: string;
   match_type?: string;
+  tournament_type?: string | null;
   grounds?: Ground[];
 }
 
@@ -330,7 +331,7 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
               <span className="text-md font-bold text-green-600">{calculateProgress()}% Complete</span>
             </div>
           </div>
-          <TournamentWinner externalTournamentId={tournament.externalTournamentId} variant="header" />
+          <TournamentWinner externalTournamentId={tournament.externalTournamentId} variant="header" isSeries={tournament.tournament_type === 'bilateral_series'} />
         </div>
       )}
 

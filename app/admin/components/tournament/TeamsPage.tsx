@@ -182,12 +182,12 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
   }, []);
 
   useEffect(() => {
-    if (tournament?.externalTournamentId) {
+    if (tournament?.externalTournamentId && !isBilateral) {
       fetchStandings(tournament.externalTournamentId);
     } else if (tournament) {
       setLoadingStandings(false);
     }
-  }, [tournament, fetchStandings]);
+  }, [tournament, fetchStandings, isBilateral]);
 
   const teamUrl = (team: Team) =>
     `${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/tournaments/${tournament?.externalTournamentId}/teams/${team.id}`;
@@ -496,6 +496,8 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
         </div>
       </div>
 
+      {/* A bilateral series has no points table. */}
+      {!isBilateral && (
       <div className="bg-white rounded-[24px] border border-slate-100 p-6 shadow-xs">
         <h2 className="text-xl font-bold text-slate-900 mb-4">Points Table</h2>
         <div className="overflow-x-auto rounded-xl border border-slate-100">
@@ -540,6 +542,7 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
           </table>
         </div>
       </div>
+      )}
 
       {/* Edit team name */}
       {editingTeam && (
