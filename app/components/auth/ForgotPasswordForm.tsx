@@ -10,7 +10,7 @@ export default function ForgotPasswordForm({ onSuccess }: { onSuccess: (email: s
     setLoading(true);
     const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/auth/forgot-password`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "true" },
       body: JSON.stringify({ email }),
     });
     if (res.ok) onSuccess(email);

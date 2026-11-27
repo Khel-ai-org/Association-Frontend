@@ -24,6 +24,7 @@ export default function PendingApproval({ role, onApproved }: PendingApprovalPro
       const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/user/resend-approval`, {
         method: "POST",
         credentials: "include",
+        headers: { "ngrok-skip-browser-warning": "true" },
       });
       const data = await res.json().catch(() => null);
       if (res.ok) {
@@ -45,6 +46,7 @@ export default function PendingApproval({ role, onApproved }: PendingApprovalPro
       const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/user/me`, {
         method: "GET",
         credentials: "include",
+        headers: { "ngrok-skip-browser-warning": "true" },
       });
 
       if (res.ok) {

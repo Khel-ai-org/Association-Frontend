@@ -281,7 +281,7 @@ export default function LoginForm({ onSuccess, onPendingApproval, onUnverifiedEm
       const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/auth/login`, {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "true" },
         body: JSON.stringify({ email, password, userType: "ASSOCIATION" }),
       });
 
@@ -421,7 +421,7 @@ export default function LoginForm({ onSuccess, onPendingApproval, onUnverifiedEm
                 const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/auth/google-login`, {
                   method: "POST",
                   credentials: "include",
-                  headers: { "Content-Type": "application/json" },
+                  headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "true" },
                   body: JSON.stringify({
                     idToken: credentialResponse.credential,
                     userType: "ASSOCIATION"

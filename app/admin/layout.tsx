@@ -3,11 +3,11 @@ import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation"; 
 import Navbar from "../admin/components/layout/topnavbar";
 import { Loader2 } from "lucide-react";
-import { installScoringAuth } from "@/lib/scoringAuth";
+import { installBackendFetch } from "@/lib/backendFetch";
 import { goToTakneek, isTakneekRole } from "@/lib/takneek";
 
-// Must run at import time: child pages call the scoring API on mount, before any effect here.
-installScoringAuth();
+// Must run at import time: child pages call the API on mount, before any effect here.
+installBackendFetch();
 
 export default function AdminDashboardLayout({
   children,
