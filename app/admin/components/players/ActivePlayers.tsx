@@ -220,9 +220,9 @@ const ActivePlayers = () => {
     try {
       const params = new URLSearchParams({ page: String(currentPage), limit: String(PLAYERS_PAGE_SIZE) });
       if (searchQuery.trim()) params.set('search', searchQuery.trim());
-      const res = await fetch(`${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/kca/players?${params.toString()}`,
+      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/kca/players?${params.toString()}`,
       {
-        headers: {
+        credentials: 'include', headers: {
           "ngrok-skip-browser-warning": "true"
         }
       });
@@ -257,9 +257,9 @@ const ActivePlayers = () => {
 
   const fetchAllPlayersForModal = async () => {
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/kca/players?limit=1000`,
+      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/kca/players?limit=1000`,
       {
-        headers: {
+        credentials: 'include', headers: {
           "ngrok-skip-browser-warning": "true"
         }
       });
@@ -275,8 +275,8 @@ const ActivePlayers = () => {
 
   const fetchSeasons = async () => {
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/kca/seasons`, {
-        headers: { "ngrok-skip-browser-warning": "true" }
+      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/kca/seasons`, {
+        credentials: 'include', headers: { "ngrok-skip-browser-warning": "true" }
       });
       const data = await res.json();
       const resolvedList = data?.data || data;
@@ -298,8 +298,8 @@ const ActivePlayers = () => {
   const fetchDashboardStats = async (seasonId: string) => {
     if (!seasonId) return;
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/kca/dashboard/${seasonId}`, {
-        headers: { "ngrok-skip-browser-warning": "true" }
+      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/kca/dashboard/${seasonId}`, {
+        credentials: 'include', headers: { "ngrok-skip-browser-warning": "true" }
       });
       if (res.ok) {
         const data = await res.json();
@@ -323,8 +323,8 @@ const ActivePlayers = () => {
 
   const fetchDistricts = async () => {
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/kca/districts`, {
-        headers: { "ngrok-skip-browser-warning": "true" }
+      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/kca/districts`, {
+        credentials: 'include', headers: { "ngrok-skip-browser-warning": "true" }
       });
       const data = await res.json();
       const resolvedList = data?.data || data;
@@ -337,10 +337,10 @@ const ActivePlayers = () => {
   const fetchClubs = async (districtId?: string) => {
     try {
       const url = districtId
-        ? `${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/kca/clubs?districtId=${districtId}`
-        : `${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/kca/clubs`;
+        ? `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/kca/clubs?districtId=${districtId}`
+        : `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/kca/clubs`;
       const res = await fetch(url, {
-        headers: { "ngrok-skip-browser-warning": "true" }
+        credentials: 'include', headers: { "ngrok-skip-browser-warning": "true" }
       });
       const data = await res.json();
       const resolvedList = data?.data || data;
@@ -352,8 +352,8 @@ const ActivePlayers = () => {
 
   const fetchRegisterClubs = async (districtId: string) => {
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/kca/clubs?districtId=${districtId}`, {
-        headers: { "ngrok-skip-browser-warning": "true" }
+      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/kca/clubs?districtId=${districtId}`, {
+        credentials: 'include', headers: { "ngrok-skip-browser-warning": "true" }
       });
       const data = await res.json();
       const resolvedList = data?.data || data;
@@ -397,9 +397,9 @@ const ActivePlayers = () => {
     if (!selectedPlayer || !selectedSeason) return;
     try {
       setLoading(true);
-      const res = await fetch(`${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/kca/register/renewal`, {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/kca/register/renewal`, {
         method: 'POST',
-        headers: {
+        credentials: 'include', headers: {
           'Content-Type': 'application/json',
           "ngrok-skip-browser-warning": "true"
         },
@@ -424,9 +424,9 @@ const ActivePlayers = () => {
     if (!selectedPlayer || !selectedSeason || !selectedClub || !guestDistrict) return;
     try {
       setLoading(true);
-      const res = await fetch(`${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/kca/register/guest`, {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/kca/register/guest`, {
         method: 'POST',
-        headers: {
+        credentials: 'include', headers: {
           'Content-Type': 'application/json',
           "ngrok-skip-browser-warning": "true"
         },
@@ -453,9 +453,9 @@ const ActivePlayers = () => {
     if (!selectedPlayer || !selectedClub || !selectedSeason) return;
     try {
       setLoading(true);
-      const res = await fetch(`${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/kca/transfers`, {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/kca/transfers`, {
         method: 'POST',
-        headers: {
+        credentials: 'include', headers: {
           'Content-Type': 'application/json',
           "ngrok-skip-browser-warning": "true"
         },
@@ -514,9 +514,9 @@ const ActivePlayers = () => {
       if (registerForm.bowling_type) payload.bowling_type = registerForm.bowling_type;
       if (registerForm.role) payload.role = registerForm.role;
 
-      const res = await fetch(`${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/kca/register/first-time`, {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/kca/register/first-time`, {
         method: 'POST',
-        headers: {
+        credentials: 'include', headers: {
           'Content-Type': 'application/json',
           "ngrok-skip-browser-warning": "true"
         },
@@ -566,9 +566,9 @@ const ActivePlayers = () => {
       if (editForm.bowling_type) payload.bowling_type = editForm.bowling_type;
       if (editForm.role) payload.role = editForm.role;
 
-      const res = await fetch(`${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/kca/players/${selectedPlayer.id}`, {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/kca/players/${selectedPlayer.id}`, {
         method: 'PATCH',
-        headers: {
+        credentials: 'include', headers: {
           'Content-Type': 'application/json',
           "ngrok-skip-browser-warning": "true"
         },

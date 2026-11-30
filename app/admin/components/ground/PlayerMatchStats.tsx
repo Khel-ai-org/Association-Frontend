@@ -151,7 +151,7 @@ interface PlayerHistoryData {
   history: unknown[];
 }
 
-const SCORING_API_BASE = process.env.NEXT_PUBLIC_SCORING_API_URL || "http://localhost:5500/api/v1";
+const SCORING_API_BASE = process.env.NEXT_PUBLIC_Backend_URL || "http://localhost:5500/api/v1";
 
 // Filter values the stats APIs accept — the backend's enum KEYS, sent as the
 // `bowling_type` / `batting_hand` query params (the display strings with
@@ -971,9 +971,9 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
       setLoading(true);
       try {
         const [scRes, b1Res, b2Res] = await Promise.all([
-          fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/scorecard`, { headers: { "ngrok-skip-browser-warning": "true" } }),
-          fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/innings/1/balls`, { headers: { "ngrok-skip-browser-warning": "true" } }),
-          fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/innings/2/balls`, { headers: { "ngrok-skip-browser-warning": "true" } }),
+          fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/scorecard`, { credentials: 'include', headers: { "ngrok-skip-browser-warning": "true" } }),
+          fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/innings/1/balls`, { credentials: 'include', headers: { "ngrok-skip-browser-warning": "true" } }),
+          fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/innings/2/balls`, { credentials: 'include', headers: { "ngrok-skip-browser-warning": "true" } }),
         ]);
         if (scRes.ok) {
           const scDataArray = toScorecardArray(await scRes.json());
@@ -1009,7 +1009,7 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/scorecard?${filterQuery}`, {
+        const res = await fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/scorecard?${filterQuery}`, { credentials: 'include',
           headers: { "ngrok-skip-browser-warning": "true" },
         });
         if (!res.ok || cancelled) return;
@@ -1060,19 +1060,19 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
   // Real — the match scorecard's raw payload carries the scoring backend's
   // own tournament id as `tournament_id` (confirmed from a real payload);
   // that's the only source for it, no prop/route/query param involved.
-  const externalTournamentId = (scorecard as any)?.tournament_id;
+  const scoringTournamentId = (scorecard as any)?.tournament_id;
 
   // Real tournament stats (batting + bowling) for this player — wiring this
   // up first with a console.log to confirm the response shape before the
   // Tournament Stats tab's mock data (above) gets replaced with it.
-  console.log("Fetching player tournament stats for tournament", externalTournamentId, "player", playerId);
+  console.log("Fetching player tournament stats for tournament", scoringTournamentId, "player", playerId);
   useEffect(() => {
-    if (!externalTournamentId || !playerId) return;
+    if (!scoringTournamentId || !playerId) return;
     const fetchTournamentPlayerStats = async () => {
       try {
         const res = await fetch(
-          `${SCORING_API_BASE}/api/v1/tournaments/${externalTournamentId}/players/${playerId}/stats?match_type=all${filterQuery ? `&${filterQuery}` : ''}`,
-          { headers: { "ngrok-skip-browser-warning": "true" } }
+          `${SCORING_API_BASE}/api/v1/tournaments/${scoringTournamentId}/players/${playerId}/stats?match_type=all${filterQuery ? `&${filterQuery}` : ''}`,
+          { credentials: 'include', headers: { "ngrok-skip-browser-warning": "true" } }
         );
         if (res.ok) {
           const json = await res.json();
@@ -1084,7 +1084,7 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
       }
     };
     fetchTournamentPlayerStats();
-  }, [externalTournamentId, playerId, filterQuery]);
+  }, [scoringTournamentId, playerId, filterQuery]);
 
   // Real career data — powers the Career Stats tab (bio, overview, format
   // breakdown). `history` (match-by-match log) isn't wired up yet.
@@ -1094,7 +1094,7 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
       try {
         const res = await fetch(
           `${SCORING_API_BASE}/api/v1/players/${playerId}/history${filterQuery ? `?${filterQuery}` : ''}`,
-          { headers: { "ngrok-skip-browser-warning": "true" } }
+          { credentials: 'include', headers: { "ngrok-skip-browser-warning": "true" } }
         );
         if (res.ok) {
           const json = await res.json();
@@ -1118,7 +1118,7 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
       try {
         const res = await fetch(
           `${SCORING_API_BASE}/api/v1/players/${playerId}/recent-form`,
-          {
+          { credentials: 'include',
             method: 'POST',
             headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "true" },
             body: JSON.stringify({
@@ -1149,7 +1149,7 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
       try {
         const res = await fetch(
           `${SCORING_API_BASE}/api/v1/players/${playerId}/opponents`,
-          { headers: { "ngrok-skip-browser-warning": "true" } }
+          { credentials: 'include', headers: { "ngrok-skip-browser-warning": "true" } }
         );
         if (res.ok) {
           const json = await res.json();

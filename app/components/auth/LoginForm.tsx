@@ -318,6 +318,7 @@ export default function LoginForm({ onSuccess, onPendingApproval, onUnverifiedEm
       if (rememberMe) localStorage.setItem("rememberedEmail", email);
       else localStorage.removeItem("rememberedEmail");
 
+
       shareTokenWithDesktopApp(data.token);
 
       // Pass user object to handle routing in parent

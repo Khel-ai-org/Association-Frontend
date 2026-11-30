@@ -52,7 +52,7 @@ export default function OTPResetVerification({ email, onSuccess, onBack }: OTPPr
 
     try {
       setLoading(true);
-      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/auth/verify-reset-otp`, {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/auth/verify-reset-otp`, { credentials: 'include',
         method: "POST",
         headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "true" },
         body: JSON.stringify({ email, otp: code }),
@@ -74,7 +74,7 @@ export default function OTPResetVerification({ email, onSuccess, onBack }: OTPPr
   const handleResend = async () => {
     try {
       setLoading(true);
-      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/auth/resend-otp`, {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/auth/resend-otp`, { credentials: 'include',
         method: "POST",
         headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "true" },
         body: JSON.stringify({ email }),

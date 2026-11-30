@@ -289,7 +289,7 @@ export class PlayerEngine {
   }
 
   private async download(url: string, token: number): Promise<Uint8Array<ArrayBuffer>> {
-    const res = await fetch(url);
+    const res = await fetch(url, { credentials: 'include' });
     if (!res.ok || !res.body) throw new Error(`Download failed: HTTP ${res.status}`);
     const total = Number(res.headers.get('Content-Length')) || 0;
     const reader = res.body.getReader();

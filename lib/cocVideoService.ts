@@ -45,7 +45,7 @@ export interface CocVideoItem {
 }
 
 const getScoringBaseUrl = () => {
-  return process.env.NEXT_PUBLIC_SCORING_API_URL || 'http://localhost:5500';
+  return process.env.NEXT_PUBLIC_Backend_URL || 'http://localhost:5500';
 };
 
 /**
@@ -58,7 +58,7 @@ export async function initCocVideoUpload(
   const baseUrl = getScoringBaseUrl();
   const url = `${baseUrl}/api/v1/matches/${matchId}/coc-video-upload/init`;
 
-  const res = await fetch(url, {
+  const res = await fetch(url, { credentials: 'include',
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -141,7 +141,7 @@ export async function confirmCocVideoUpload(
   const baseUrl = getScoringBaseUrl();
   const url = `${baseUrl}/api/v1/matches/${matchId}/video-upload`;
 
-  const res = await fetch(url, {
+  const res = await fetch(url, { credentials: 'include',
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -221,7 +221,7 @@ export async function deleteCocVideoClip(
   const baseUrl = getScoringBaseUrl();
   const url = `${baseUrl}/api/v1/matches/${matchId}/coc-videos/${ballVideoId}/${clipKey}`;
 
-  const res = await fetch(url, {
+  const res = await fetch(url, { credentials: 'include',
     method: 'DELETE',
     headers: { 'ngrok-skip-browser-warning': 'true' },
   });

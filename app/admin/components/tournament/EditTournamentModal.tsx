@@ -22,7 +22,6 @@ const emptyFormData = {
   name: '',
   location: '',
   groundIds: [] as string[],
-  category: '',
   teamCount: '',
   matchType: '' as MatchType | '',
   oversPerMatch: '',
@@ -89,11 +88,11 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
     // Fixtures live in the scoring service, keyed by the tournament's
     // externalTournamentId — once they exist, team count can no longer
     // change (same rule TeamsPage.tsx enforces for Add Teams/Generate Fixture).
-    const checkFixturesExist = async (externalId: string) => {
+    const checkFixturesExist = async (tournamentId: string) => {
       try {
         const response = await fetch(
-          `${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/tournaments/${externalId}/matches`,
-          {
+          `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${tournamentId}/matches`,
+          { credentials: 'include',
             method: 'GET',
             headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' },
           }
@@ -111,7 +110,7 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
     const fetchTournament = async () => {
       setLoading(true);
       try {
-        const response = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/tournaments/${tournamentId}`, {
+        const response = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${tournamentId}`, {
           method: 'GET',
           credentials: 'include',
         });
@@ -121,16 +120,15 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
             name: data.name || '',
             location: data.location || '',
             groundIds: Array.isArray(data.grounds) ? data.grounds.map((g: Ground) => g.id) : [],
-            category: data.category || '',
-            teamCount: data.teamCount != null ? String(data.teamCount) : '',
+            teamCount: data.team_count != null ? String(data.team_count) : '',
             matchType: (data.match_type as MatchType) || '',
-            oversPerMatch: data.oversPerMatch ? String(data.oversPerMatch) : '',
+            oversPerMatch: data.overs_per_match ? String(data.overs_per_match) : '',
             testDays: data.test_days != null ? String(data.test_days) : '',
-            startDate: toDateInputValue(data.startDate),
-            endDate: toDateInputValue(data.endDate),
+            startDate: toDateInputValue(data.start_date),
+            endDate: toDateInputValue(data.end_date),
           });
-          if (data.externalTournamentId) {
-            checkFixturesExist(data.externalTournamentId);
+          if (data.id) {
+            checkFixturesExist(data.id);
           }
         } else {
           setErrors({ submit: 'Failed to load tournament details' });
@@ -177,7 +175,6 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
       newErrors.location = 'Location is required (Alphabets only)';
     }
     if (formData.groundIds.length === 0) newErrors.groundIds = 'Please select at least one ground';
-    if (!formData.category.trim()) newErrors.category = 'Match category is required';
     if (!formData.teamCount || isNaN(Number(formData.teamCount)) || Number(formData.teamCount) <= 0) {
       newErrors.teamCount = 'Must be a valid number greater than 0';
     }
@@ -209,20 +206,19 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
 
     setSubmitting(true);
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/tournaments/${tournamentId}`, {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${tournamentId}`, {
         method: 'PATCH',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: formData.name.trim(),
           location: formData.location.trim(),
-          category: formData.category.trim(),
-          teamCount: parseInt(formData.teamCount, 10),
+          team_count: parseInt(formData.teamCount, 10),
           match_type: formData.matchType,
           test_days: formData.matchType === 'TEST' ? parseInt(formData.testDays, 10) : null,
-          oversPerMatch: formData.matchType === 'TEST' ? 0 : parseInt(formData.oversPerMatch, 10),
-          startDate: formData.startDate,
-          endDate: formData.endDate,
+          overs_per_match: formData.matchType === 'TEST' ? 0 : parseInt(formData.oversPerMatch, 10),
+          start_date: formData.startDate,
+          end_date: formData.endDate,
           groundIds: formData.groundIds,
         }),
       });
@@ -233,7 +229,7 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
         setShowSuccess(true);
       } else {
         const errorData = await response.json().catch(() => null);
-        setErrors({ submit: errorData?.message || 'Failed to update tournament' });
+        setErrors({ submit: errorData?.error || errorData?.message || 'Failed to update tournament' });
       }
     } catch (error) {
       console.error('Error updating tournament:', error);
@@ -373,17 +369,6 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
                     </div>
                   </div>
                 )}
-              </div>
-              <div>
-                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Match Category</label>
-                <input
-                  type="text"
-                  placeholder="e.g. T20 Professional"
-                  className={`w-full px-4 py-3 rounded-xl border ${errors.category ? 'border-red-500' : 'border-slate-200'} focus:border-blue-500 outline-none text-sm text-gray-700`}
-                  value={formData.category}
-                  onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                />
-                {errors.category && <p className="text-red-500 text-xs mt-1">{errors.category}</p>}
               </div>
 
               <div>

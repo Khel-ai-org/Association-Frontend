@@ -9,11 +9,7 @@ interface ScheduleMatchModalProps {
   isOpen: boolean;
   onClose: () => void;
   fixture: Fixture | null;
-  // Core backend id — used only for the core admin-match-record POST below.
   tournamentId: string;
-  // Scoring service's own tournament id — the PATCH that actually schedules
-  // the fixture lives there, so it must be keyed by this, not tournamentId.
-  tournamentExternalId: string;
   grounds: Ground[];
   onScheduled: () => void;
   // Tournament's own date range — the match can't be scheduled outside it.
@@ -31,7 +27,6 @@ export default function ScheduleMatchModal({
   onClose,
   fixture,
   tournamentId,
-  tournamentExternalId,
   grounds,
   onScheduled,
   tournamentStartDate,
@@ -46,14 +41,15 @@ export default function ScheduleMatchModal({
   const [showClock, setShowClock] = useState(false);
   const [clockStep, setClockStep] = useState<'hour' | 'minute'>('hour');
   const [clockHour, setClockHour] = useState<number | null>(null); // 1-12
-  const [clockAmPm, setClockAmPm] = useState<'AM' | 'PM'>('PM');
+  // No default — the user must choose AM or PM themselves.
+  const [clockAmPm, setClockAmPm] = useState<'AM' | 'PM' | null>(null);
   const formatTimeLabel = (value: string) => {
     if (!value) return '';
     const [h, m] = value.split(':').map(Number);
     return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
   };
   const pickMinute = (minute: number) => {
-    if (clockHour === null) return;
+    if (clockHour === null || clockAmPm === null) return;
     const h24 = (clockHour % 12) + (clockAmPm === 'PM' ? 12 : 0);
     setScheduleTime(`${String(h24).padStart(2, '0')}:${String(minute).padStart(2, '0')}`);
     setShowClock(false);
@@ -81,6 +77,9 @@ export default function ScheduleMatchModal({
       setSelectedGroundId('');
       setGroundDropdownOpen(false);
       setConflicts([]);
+      setClockHour(null);
+      setClockAmPm(null);
+      setClockStep('hour');
       if (isEdit && fixture) {
         const current = fixture.scheduled_date ? new Date(fixture.scheduled_date) : null;
         if (current && !isNaN(current.getTime())) {
@@ -139,7 +138,7 @@ export default function ScheduleMatchModal({
       setError('This tournament has no ground linked yet.');
       return;
     }
-    if (!tournamentExternalId) {
+    if (!tournamentId) {
       setError('This tournament is missing its scoring-service id — cannot schedule yet.');
       return;
     }
@@ -194,9 +193,10 @@ export default function ScheduleMatchModal({
       // this value verbatim rather than resolving it) that can't be worked
       // around from here without breaking this endpoint; send the real id.
       const scheduleResponse = await fetch(
-        `${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/tournaments/${tournamentExternalId}/matches/${fixture.id}`,
+        `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${tournamentId}/matches/${fixture.id}`,
         {
           method: 'PATCH',
+          credentials: 'include',
           headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' },
           body: JSON.stringify({
             scheduled_date: scheduledIso,
@@ -322,6 +322,9 @@ export default function ScheduleMatchModal({
                         </div>
                       </div>
 
+                      {clockAmPm === null && (
+                        <p className="text-xs font-semibold text-amber-600 mb-2">Select AM or PM first</p>
+                      )}
                       <div className="relative mx-auto w-[220px] h-[220px] rounded-full bg-slate-50 border border-slate-100">
                         <span className="absolute w-2 h-2 rounded-full bg-[#5D5FEF] -translate-x-1/2 -translate-y-1/2" style={{ left: '50%', top: '50%' }} />
                         {clockStep === 'hour'
@@ -330,6 +333,7 @@ export default function ScheduleMatchModal({
                                 key={h}
                                 type="button"
                                 onClick={() => {
+                                  if (clockAmPm === null) return;
                                   setClockHour(h);
                                   setClockStep('minute');
                                 }}

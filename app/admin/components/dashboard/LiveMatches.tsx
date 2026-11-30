@@ -9,8 +9,7 @@ import { Fixture } from '../../types/tournament';
 interface TournamentSummary {
   id: string;
   name: string;
-  externalTournamentId?: string;
-  endDate?: string;
+  end_date?: string;
 }
 
 // One row per tournament fixture, flattened for display — built entirely
@@ -28,7 +27,7 @@ interface DashboardMatch {
   tournamentName: string;
 }
 
-const SCORING_API_BASE = process.env.NEXT_PUBLIC_SCORING_API_URL || "http://localhost:5500/api/v1";
+const SCORING_API_BASE = process.env.NEXT_PUBLIC_Backend_URL || "http://localhost:5500/api/v1";
 
 export default function LiveMatches() {
   const [dashboardMatches, setDashboardMatches] = useState<DashboardMatch[]>([]);
@@ -40,46 +39,23 @@ export default function LiveMatches() {
     const fetchAll = async () => {
       setLoading(true);
       try {
-        // 1. List every tournament this association can see.
-        const listRes = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/tournaments/my-association`, {
+        // 1. List every tournament (the scoring API's own ids key the fixtures).
+        const listRes = await fetch(`${SCORING_API_BASE}/api/v1/tournaments?per_page=100`, {
           method: 'GET',
           credentials: 'include',
         });
         if (!listRes.ok) return;
         const listJson = await listRes.json();
-        const tournaments: TournamentSummary[] = listJson?.data || [];
+        const resolved: TournamentSummary[] = listJson?.data || [];
 
-        // 2. Backfill `externalTournamentId` for any tournament the list
-        // response didn't already include it on (fixtures are keyed by this,
-        // not the core `id`).
-        const resolved = await Promise.all(
-          tournaments.map(async (t) => {
-            if (t.externalTournamentId) return t;
-            try {
-              const detailRes = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/tournaments/${t.id}`, {
-                method: 'GET',
-                credentials: 'include',
-              });
-              if (detailRes.ok) {
-                const detail = await detailRes.json();
-                return { ...t, externalTournamentId: detail.externalTournamentId };
-              }
-            } catch (error) {
-              console.error(`Failed to resolve externalTournamentId for tournament ${t.id}:`, error);
-            }
-            return t;
-          })
-        );
-
-        // 3. Fetch fixtures for every tournament that has a resolved external id.
+        // 2. Fetch fixtures for every tournament.
         const fixtureResults = await Promise.all(
           resolved
-            .filter((t) => t.externalTournamentId)
             .map(async (t) => {
               try {
                 const res = await fetch(
-                  `${SCORING_API_BASE}/api/v1/tournaments/${t.externalTournamentId}/matches`,
-                  {
+                  `${SCORING_API_BASE}/api/v1/tournaments/${t.id}/matches`,
+                  { credentials: 'include',
                     method: 'GET',
                     headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' },
                   }
@@ -115,7 +91,7 @@ export default function LiveMatches() {
             // Never went Live but its scheduled date has already passed (or
             // the tournament itself has ended) — show it as Expired instead
             // of leaving it mislabeled Upcoming.
-            const tournamentEnded = !!tournament.endDate && new Date(tournament.endDate) < new Date();
+            const tournamentEnded = !!tournament.end_date && new Date(tournament.end_date) < new Date();
             const isOverdue = (!!fixture.scheduled_date && new Date(fixture.scheduled_date) < new Date()) || tournamentEnded;
             const status: DashboardMatch['status'] =
               liveStatus === 'in_progress' || liveStatus === 'live'

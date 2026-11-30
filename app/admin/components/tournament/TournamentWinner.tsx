@@ -3,10 +3,8 @@
 import React, { useEffect, useState } from 'react';
 
 // The scoring service records `winner_team` on a tournament once its final is decided.
-// `externalTournamentId` is the scoring service's own tournament id (not the core id).
 function useTournamentWinner(
-  externalTournamentId?: string | null,
-  coreTournamentId?: string | null
+  tournamentId?: string | null
 ): { winner: string; resultMessage: string } {
   const [winner, setWinner] = useState('');
   // Overall result of a completed tournament (e.g. "Series was drawn"), used when there is no winner
@@ -15,24 +13,13 @@ function useTournamentWinner(
   useEffect(() => {
     setWinner('');
     setResultMessage('');
-    if (!externalTournamentId && !coreTournamentId) return;
+    if (!tournamentId) return;
     let cancelled = false;
     (async () => {
       try {
-        let externalId = externalTournamentId;
-        // The tournament list doesn't always carry the scoring service's id: look it up on the core tournament.
-        if (!externalId && coreTournamentId) {
-          const coreRes = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/tournaments/${coreTournamentId}`, {
-            credentials: 'include',
-          });
-          if (!coreRes.ok) return;
-          const core = await coreRes.json();
-          externalId = core?.externalTournamentId;
-        }
-        if (!externalId) return;
         const res = await fetch(
-          `${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/tournaments/${externalId}`,
-          { headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' } }
+          `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${tournamentId}`,
+          { credentials: 'include', headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' } }
         );
         if (!res.ok) return;
         const data = await res.json();
@@ -47,21 +34,19 @@ function useTournamentWinner(
     return () => {
       cancelled = true;
     };
-  }, [externalTournamentId, coreTournamentId]);
+  }, [tournamentId]);
 
   return { winner, resultMessage };
 }
 
 // variant "header": full-width champion line for the tournament page; "card": compact line for a tournament card.
 export default function TournamentWinner({
-  externalTournamentId,
-  coreTournamentId,
+  tournamentId,
   variant = 'card',
   onResolved,
   isSeries = false,
 }: {
-  externalTournamentId?: string | null;
-  coreTournamentId?: string | null;
+  tournamentId?: string | null;
   variant?: 'header' | 'card';
   // Lets the parent know whether a winner has been declared (e.g. to hide the edit button).
   onResolved?: (hasWinner: boolean) => void;
@@ -69,7 +54,7 @@ export default function TournamentWinner({
   isSeries?: boolean;
 }) {
   const noun = isSeries ? 'series' : 'tournament';
-  const { winner, resultMessage } = useTournamentWinner(externalTournamentId, coreTournamentId);
+  const { winner, resultMessage } = useTournamentWinner(tournamentId);
   useEffect(() => {
     onResolved?.(!!winner);
     // eslint-disable-next-line react-hooks/exhaustive-deps

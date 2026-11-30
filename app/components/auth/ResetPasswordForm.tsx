@@ -33,7 +33,7 @@ export default function ResetPasswordForm({ email, otp, onSuccess }: ResetPasswo
     setError("");
 
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/auth/reset-password`, {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/auth/reset-password`, { credentials: 'include',
         method: "POST",
         headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "true" },
         body: JSON.stringify({ email,  newPassword: password }),

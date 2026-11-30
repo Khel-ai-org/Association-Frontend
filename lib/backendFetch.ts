@@ -1,11 +1,10 @@
 // There is a single backend now, authenticated by the httpOnly session cookie.
 // Patch window.fetch once so every call to it (including the many
-// `${NEXT_PUBLIC_SCORING_API_URL}/api/v1/...` call sites) sends the cookie and
+// `${NEXT_PUBLIC_Backend_URL}/...` call sites) sends the cookie and
 // skips ngrok's browser-warning page. No bearer token is used.
 
 const BASES = [
   process.env.NEXT_PUBLIC_Backend_URL,
-  process.env.NEXT_PUBLIC_SCORING_API_URL,
 ].filter((b): b is string => !!b);
 
 let installed = false;

@@ -34,7 +34,6 @@ const initialFormData = {
   name: '',
   location: '',
   groundIds: [] as string[],
-  category: '',
   teamCount: '',
   matchType: '' as MatchType | '',
   oversPerMatch: '',
@@ -127,7 +126,6 @@ export default function CreateTournamentModal({ isOpen, onClose, onCreated }: Cr
       newErrors.location = 'Location is required (Alphabets only)';
     }
     if (formData.groundIds.length === 0) newErrors.groundIds = 'Please select at least one ground';
-    if (!formData.category.trim()) newErrors.category = 'Match category is required';
     if (!formData.teamCount || isNaN(Number(formData.teamCount)) || Number(formData.teamCount) <= 0) {
       newErrors.teamCount = 'Must be a valid number greater than 0';
     }
@@ -162,23 +160,20 @@ export default function CreateTournamentModal({ isOpen, onClose, onCreated }: Cr
 
     setSubmitting(true);
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/tournaments`, {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: formData.name.trim(),
+          type: formData.tournamentType,
           location: formData.location.trim(),
-          category: formData.category.trim(),
-          teamCount: parseInt(formData.teamCount, 10),
-          // `match_type`/`test_days` — snake_case, matching Tournament.ts's
-          // own column names (unlike its other, camelCase columns).
+          team_count: parseInt(formData.teamCount, 10),
           match_type: formData.matchType,
-          tournament_type: formData.tournamentType,
           test_days: formData.matchType === 'TEST' ? parseInt(formData.testDays, 10) : null,
-          oversPerMatch: formData.matchType === 'TEST' ? 0 : parseInt(formData.oversPerMatch, 10),
-          startDate: formData.startDate,
-          endDate: formData.endDate,
+          overs_per_match: formData.matchType === 'TEST' ? 0 : parseInt(formData.oversPerMatch, 10),
+          start_date: formData.startDate,
+          end_date: formData.endDate,
           groundIds: formData.groundIds,
         }),
       });
@@ -189,7 +184,7 @@ export default function CreateTournamentModal({ isOpen, onClose, onCreated }: Cr
         setShowSuccess(true);
       } else {
         const errorData = await response.json().catch(() => null);
-        setErrors({ submit: errorData?.message || 'Failed to create tournament' });
+        setErrors({ submit: errorData?.error || errorData?.message || 'Failed to create tournament' });
       }
     } catch (error) {
       console.error('Error creating tournament:', error);
@@ -324,17 +319,6 @@ export default function CreateTournamentModal({ isOpen, onClose, onCreated }: Cr
                     </div>
                   </div>
                 )}
-              </div>
-              <div>
-                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Match Category</label>
-                <input
-                  type="text"
-                  placeholder="e.g. T20 Professional"
-                  className={`w-full px-4 py-3 rounded-xl border ${errors.category ? 'border-red-500' : 'border-slate-200'} focus:border-blue-500 outline-none text-sm text-gray-700`}
-                  value={formData.category}
-                  onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                />
-                {errors.category && <p className="text-red-500 text-xs mt-1">{errors.category}</p>}
               </div>
 
               <div>

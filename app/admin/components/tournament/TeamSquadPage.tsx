@@ -49,7 +49,7 @@ const BOWLING_TYPES = [
 const BOWLING_REQUIRED_ROLES = ['bowler', 'batting all rounder', 'bowling all rounder', 'all rounder'];
 const SQUAD_SIZE = 11;
 
-const SCORING_API = process.env.NEXT_PUBLIC_SCORING_API_URL;
+const SCORING_API = process.env.NEXT_PUBLIC_Backend_URL;
 const HEADERS = { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' };
 
 const emptyPlayer = (): SquadPlayer => ({ name: '', role: '', battingHand: '', bowlingType: '' });
@@ -207,7 +207,7 @@ export default function TeamSquadPage({ tournamentId, teamId }: TeamSquadPagePro
   useEffect(() => {
     const load = async () => {
       try {
-        const res = await fetch(`${SCORING_API}/api/v1/kca/players?limit=1000`, { headers: HEADERS });
+        const res = await fetch(`${SCORING_API}/api/v1/kca/players?limit=1000`, { headers: HEADERS, credentials: 'include' });
         if (!res.ok) return;
         const data = await res.json();
         const list = Array.isArray(data) ? data : data?.players || data?.data || [];
@@ -231,7 +231,7 @@ export default function TeamSquadPage({ tournamentId, teamId }: TeamSquadPagePro
   // from GET /teams/template/{team name}.
   const fetchSavedSquad = useCallback(async (name: string) => {
     if (!name.trim()) return;
-    const res = await fetch(`${SCORING_API}/api/v1/teams/template/${encodeURIComponent(name.trim())}`, { headers: HEADERS });
+    const res = await fetch(`${SCORING_API}/api/v1/teams/template/${encodeURIComponent(name.trim())}`, { headers: HEADERS, credentials: 'include' });
     if (!res.ok) return;
     const data = await res.json();
     if (!data?.found || !Array.isArray(data.players) || data.players.length === 0) return;
@@ -252,16 +252,7 @@ export default function TeamSquadPage({ tournamentId, teamId }: TeamSquadPagePro
   useEffect(() => {
     const load = async () => {
       try {
-        const tRes = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/tournaments/${tournamentId}`, {
-          credentials: 'include',
-        });
-        const tournament = tRes.ok ? await tRes.json() : null;
-        const externalId = tournament?.externalTournamentId;
-        if (!externalId) {
-          setError('This tournament is missing its scoring-service id.');
-          return;
-        }
-        const res = await fetch(`${SCORING_API}/api/v1/tournaments/${externalId}/teams`, { headers: HEADERS });
+        const res = await fetch(`${SCORING_API}/api/v1/tournaments/${tournamentId}/teams`, { headers: HEADERS, credentials: 'include' });
         const data = res.ok ? await res.json() : [];
         const list: any[] = Array.isArray(data) ? data : data?.teams || [];
         const team = list.find((t) => (t.team_id || t.team?.id) === teamId);
@@ -369,6 +360,7 @@ export default function TeamSquadPage({ tournamentId, teamId }: TeamSquadPagePro
       };
       const res = await fetch(`${SCORING_API}/api/v1/teams/${teamId}`, {
         method: 'PUT',
+        credentials: 'include',
         headers: HEADERS,
         body: JSON.stringify(payload),
       });

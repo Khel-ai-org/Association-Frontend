@@ -220,7 +220,7 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
       }
 
       const url = `${SCORING_API_BASE}/api/v1/matches/${matchId}/wagon-wheel?playerId=${encodeURIComponent(batsmanId)}&innings=${innNum}`;
-      const res = await fetch(url, { headers: { "ngrok-skip-browser-warning": "true" } });
+      const res = await fetch(url, { credentials: 'include', headers: { "ngrok-skip-browser-warning": "true" } });
       if (!res.ok) throw new Error(`Failed to load wagon wheel (HTTP ${res.status})`);
       const json = await res.json();
       console.log('[WagonWheel] Raw response for', selectedBatsman, '(id:', batsmanId, '):', json);
@@ -361,14 +361,14 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
     }
   }, [isAppealOpen, appealFilters]);
 
-  const SCORING_API_BASE = process.env.NEXT_PUBLIC_SCORING_API_URL || "http://localhost:5500/api/v1";
+  const SCORING_API_BASE = process.env.NEXT_PUBLIC_Backend_URL || "http://localhost:5500/api/v1";
 
   const fetchAppeals = async () => {
     if (!matchId) return;
     const innNum = activeInnings === '1st' ? 1 : 2;
     try {
-      const url = `${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/matches/${matchId}/appeals?innings=${innNum}`;
-      const response = await fetch(url, {
+      const url = `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/matches/${matchId}/appeals?innings=${innNum}`;
+      const response = await fetch(url, { credentials: 'include',
         method: 'GET',
         headers: {
            "ngrok-skip-browser-warning": "true",
@@ -401,7 +401,7 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
     if (!matchId) return;
     if (!silent) setIsCocLoading(true);
     try {const res = await fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/coc`,
-       {
+       { credentials: 'include',
         headers: { "ngrok-skip-browser-warning": "true" }
       });
       if (!res.ok) throw new Error("Failed to fetch CoC cases");
@@ -421,7 +421,7 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
     if (!matchId) return;
     if (!silent) setIsSuspectLoading(true);
     try {
-      const res = await fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/suspect`, {
+      const res = await fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/suspect`, { credentials: 'include',
         headers: { "ngrok-skip-browser-warning": "true" }
       });
       if (!res.ok) throw new Error("Failed to fetch suspect balls");
@@ -450,7 +450,7 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
     if (!matchId) return;
     if (!silent) setIsKeyMomentLoading(true);
     try {
-      const res = await fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/celebrations`, {
+      const res = await fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/celebrations`, { credentials: 'include',
         headers: { "ngrok-skip-browser-warning": "true" }
       });
       if (!res.ok) throw new Error("Failed to fetch key moments");
@@ -481,13 +481,13 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
       if (!matchId) return;
       try {
         setLoading(true);
-        const sRes = await fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/scorecard`, {
+        const sRes = await fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/scorecard`, { credentials: 'include',
           headers: { "ngrok-skip-browser-warning": "true" }
         });
         
 
         try {
-          const mRes = await fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}`, {
+          const mRes = await fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}`, { credentials: 'include',
             headers: { "ngrok-skip-browser-warning": "true" }
           });
           if (mRes.ok) {
@@ -553,7 +553,7 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
       if (!matchId) return;
       const innNum = activeInnings === '1st' ? 1 : 2;
       try {
-        const bRes = await fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/innings/${innNum}/balls`, {
+        const bRes = await fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/innings/${innNum}/balls`, { credentials: 'include',
           method: 'GET',
           headers: {
             "ngrok-skip-browser-warning": "true",
@@ -585,7 +585,7 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
     if (!matchId) return;
     const fetchTrajectoryBalls = async () => {
       try {
-        const res = await fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/trajectory-balls`, {
+        const res = await fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/trajectory-balls`, { credentials: 'include',
           headers: { "ngrok-skip-browser-warning": "true" }
         });
         if (res.ok) {
@@ -2331,13 +2331,13 @@ export default MatchAnalysis;
 //   }
 // }, [isAppealOpen, appealFilters]);
 
-//   const SCORING_API_BASE = process.env.NEXT_PUBLIC_SCORING_API_URL || "http://localhost:5500/api/v1";
+//   const SCORING_API_BASE = process.env.NEXT_PUBLIC_Backend_URL || "http://localhost:5500/api/v1";
 // const fetchAppeals = async () => {
 //   if (!matchData?.scoring_match_id) return;
 //       const innNum = activeInnings === '1st' ? 1 : 2;
 //   try {
 //     // Constructing the URL with query parameters
-//     const url = `${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/matches/${matchData.scoring_match_id}/appeals?innings=${innNum}`;
+//     const url = `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/matches/${matchData.scoring_match_id}/appeals?innings=${innNum}`;
     
 //     const response = await fetch(url, {
 //       method: 'GET',

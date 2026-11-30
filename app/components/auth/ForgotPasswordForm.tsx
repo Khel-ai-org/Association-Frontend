@@ -8,7 +8,7 @@ export default function ForgotPasswordForm({ onSuccess }: { onSuccess: (email: s
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/auth/forgot-password`, {
+    const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/auth/forgot-password`, { credentials: 'include',
       method: "POST",
       headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "true" },
       body: JSON.stringify({ email }),

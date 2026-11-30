@@ -139,7 +139,7 @@ export default function LoginPage() {
   const handleUnverifiedEmail = (email: string) => {
     setUserEmail(email);
     setStep("otp");
-    fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/auth/resend-otp`, {
+    fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/auth/resend-otp`, { credentials: 'include',
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email }),

@@ -10,16 +10,14 @@ import TournamentWinner from './TournamentWinner';
 import { getTournamentLifecycleStatus, TOURNAMENT_STATUS_BADGE, formatTournamentDateRange } from '../../utils/tournamentStatus';
 
 interface TournamentDetails {
+  id: string;
   name: string;
-  teamCount: number;
-  location: string;
-  startDate: string;
-  endDate: string;
-  // Scoring service's own tournament id — fixtures/schedule calls must key
-  // off this, not the core tournamentId prop.
-  externalTournamentId?: string;
+  team_count: number;
+  location: string | null;
+  start_date: string;
+  end_date: string;
   match_type?: string;
-  tournament_type?: string | null;
+  type?: string | null;
   grounds?: Ground[];
 }
 
@@ -106,7 +104,7 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
     const fetchTournamentDetails = async () => {
       if (!tournamentId) return;
       try {
-        const response = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/tournaments/${tournamentId}`, {
+        const response = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${tournamentId}`, {
           method: 'GET',
           credentials: 'include'
         });
@@ -124,10 +122,10 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
 
   // --- Progress Calculation ---
   const calculateProgress = () => {
-    if (!tournament || !tournament.startDate || !tournament.endDate) return 0;
+    if (!tournament || !tournament.start_date || !tournament.end_date) return 0;
     const now = new Date().getTime();
-    const start = new Date(tournament.startDate).getTime();
-    const end = new Date(tournament.endDate).getTime();
+    const start = new Date(tournament.start_date).getTime();
+    const end = new Date(tournament.end_date).getTime();
 
     if (now < start) return 0;
     if (now > end) return 100;
@@ -138,16 +136,14 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
   };
 
   // --- Fetch scoring-API fixtures (new) ---
-  // Fixtures live in the scoring service, keyed by the tournament's
-  // externalTournamentId — not the core tournamentId — so this can only run
-  // once the tournament header has loaded.
-  const fetchFixtures = async (externalId: string) => {
+  const fetchFixtures = async (id: string) => {
     setLoading(true);
     try {
       const response = await fetch(
-        `${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/tournaments/${externalId}/matches`,
+        `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${id}/matches`,
         {
           method: 'GET',
+          credentials: 'include',
           headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' },
         }
       );
@@ -164,12 +160,8 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
   };
 
   useEffect(() => {
-    if (tournament?.externalTournamentId) {
-      fetchFixtures(tournament.externalTournamentId);
-    } else {
-      setFixtures([]);
-    }
-  }, [tournament?.externalTournamentId]);
+    if (tournamentId) fetchFixtures(tournamentId);
+  }, [tournamentId]);
 
   const handleExport = () => {
     window.location.href = `${process.env.NEXT_PUBLIC_Backend_URL}/export/auth?tournamentId=${tournamentId}`;
@@ -243,8 +235,8 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
       // The tournament runs through the whole last day — it only ends at 11:59 PM
       // (local) on its end date, not at the start of it.
       let tournamentEnded = false;
-      if (tournament?.endDate) {
-        const [y, m, d] = tournament.endDate.slice(0, 10).split('-').map(Number);
+      if (tournament?.end_date) {
+        const [y, m, d] = tournament.end_date.slice(0, 10).split('-').map(Number);
         const endOfLastDay = new Date(y, (m || 1) - 1, d || 1, 23, 59, 59, 999);
         tournamentEnded = !Number.isNaN(endOfLastDay.getTime()) && endOfLastDay < new Date();
       }
@@ -279,7 +271,7 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
     });
 
     return fixtureRows;
-  }, [fixtures, tournament?.endDate]);
+  }, [fixtures, tournament?.end_date]);
 
   // Search & Filter Logic
   const filtered = rows.filter((r) => {
@@ -301,8 +293,8 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
           <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
             <div className="flex items-center gap-2 shrink-0">
               <h1 className="text-lg font-bold text-slate-900 break-words">{tournament.name}</h1>
-              <span className={`text-[10px] font-bold px-2 py-1 rounded-md shrink-0 ${TOURNAMENT_STATUS_BADGE[getTournamentLifecycleStatus(tournament.startDate, tournament.endDate)]}`}>
-                {getTournamentLifecycleStatus(tournament.startDate, tournament.endDate)}
+              <span className={`text-[10px] font-bold px-2 py-1 rounded-md shrink-0 ${TOURNAMENT_STATUS_BADGE[getTournamentLifecycleStatus(tournament.start_date, tournament.end_date)]}`}>
+                {getTournamentLifecycleStatus(tournament.start_date, tournament.end_date)}
               </span>
             </div>
             {tournament.match_type && (
@@ -313,7 +305,7 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
             <div className="hidden lg:block h-8 w-[1px] bg-slate-200 shrink-0" />
             <div className="flex items-center gap-2 text-slate-700 whitespace-nowrap shrink-0">
               <Users className="w-5 h-5 text-slate-400" />
-              <span className="text-sm font-medium">{tournament.teamCount} Teams</span>
+              <span className="text-sm font-medium">{tournament.team_count} Teams</span>
             </div>
             <div className="text-slate-300 shrink-0 hidden sm:block">•</div>
             <div className="flex items-center gap-2 text-slate-700 whitespace-nowrap shrink-0">
@@ -323,7 +315,7 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
             <div className="text-slate-300 shrink-0 hidden sm:block">•</div>
             <div className="flex items-center gap-2 text-slate-700 whitespace-nowrap shrink-0">
               <CalendarDays className="w-5 h-5 text-slate-400" />
-              <span className="text-sm font-medium">{formatTournamentDateRange(tournament.startDate, tournament.endDate)}</span>
+              <span className="text-sm font-medium">{formatTournamentDateRange(tournament.start_date, tournament.end_date)}</span>
             </div>
             <div className="hidden lg:block h-8 w-[1px] bg-slate-200 shrink-0" />
             <div className="flex items-center justify-between sm:justify-start gap-2 w-full sm:w-auto lg:ml-auto border-t sm:border-t-0 border-slate-100 pt-3 sm:pt-0">
@@ -331,7 +323,7 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
               <span className="text-md font-bold text-green-600">{calculateProgress()}% Complete</span>
             </div>
           </div>
-          <TournamentWinner externalTournamentId={tournament.externalTournamentId} variant="header" isSeries={tournament.tournament_type === 'bilateral_series'} />
+          <TournamentWinner tournamentId={tournamentId} variant="header" isSeries={tournament.type === 'bilateral_series'} />
         </div>
       )}
 
@@ -364,8 +356,8 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
               <input
                 type="date"
                 aria-label="Filter matches by day"
-                min={tournament?.startDate?.slice(0, 10)}
-                max={tournament?.endDate?.slice(0, 10)}
+                min={tournament?.start_date?.slice(0, 10)}
+                max={tournament?.end_date?.slice(0, 10)}
                 value={dayFilter}
                 onChange={(e) => { setDayFilter(e.target.value); setCurrentPage(1); }}
                 onClick={(e) => e.currentTarget.showPicker?.()}
@@ -500,8 +492,8 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
                             onClick={(e) => {
                               e.preventDefault();
                               e.stopPropagation();
-                              if (tournament?.externalTournamentId) {
-                                window.location.href = `${process.env.NEXT_PUBLIC_SCORING_FRONTEND_URL}/pages/dashboard/tournament/${tournament.externalTournamentId}?openToss=${row.fixture?.match_id}`;
+                              if (tournamentId) {
+                                window.location.href = `${process.env.NEXT_PUBLIC_SCORING_FRONTEND_URL}/pages/dashboard/tournament/${tournamentId}?openToss=${row.fixture?.match_id}`;
                               }
                             }}
                             title="Opens the scoring app"
@@ -613,13 +605,12 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
         fixture={scheduleFixture}
         isEdit={isEditingSchedule}
         tournamentId={tournamentId || ''}
-        tournamentExternalId={tournament?.externalTournamentId || ''}
         grounds={tournament?.grounds || []}
         allFixtures={fixtures}
-        tournamentStartDate={tournament?.startDate}
-        tournamentEndDate={tournament?.endDate}
+        tournamentStartDate={tournament?.start_date}
+        tournamentEndDate={tournament?.end_date}
         onScheduled={() => {
-          if (tournament?.externalTournamentId) fetchFixtures(tournament.externalTournamentId);
+          fetchFixtures(tournamentId || '');
         }}
       />
     </div>

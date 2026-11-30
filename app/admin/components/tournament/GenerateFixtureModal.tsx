@@ -9,8 +9,8 @@ interface GenerateFixtureModalProps {
   isOpen: boolean;
   onClose: () => void;
   // The scoring service's own tournament id — fixtures live there, not in
-  // the core backend, so this must be externalTournamentId, not the core id.
-  tournamentExternalId: string;
+  // the core backend.
+  tournamentId: string;
   teams: Team[];
   grounds: Ground[];
   isGroupMode: boolean;
@@ -25,7 +25,7 @@ const GROUP_LETTERS = 'ABCDEFGHIJ';
 export default function GenerateFixtureModal({
   isOpen,
   onClose,
-  tournamentExternalId,
+  tournamentId,
   teams,
   grounds,
   isGroupMode,
@@ -203,9 +203,10 @@ export default function GenerateFixtureModal({
     setError('');
     try {
       const response = await fetch(
-        `${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/tournaments/${tournamentExternalId}/fixtures`,
+        `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${tournamentId}/fixtures`,
         {
           method: 'POST',
+          credentials: 'include',
           headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
         }
@@ -232,7 +233,7 @@ export default function GenerateFixtureModal({
       setError('Add teams before generating fixtures.');
       return;
     }
-    if (!tournamentExternalId) {
+    if (!tournamentId) {
       setError('This tournament is missing its scoring-service id — cannot generate fixtures yet.');
       return;
     }

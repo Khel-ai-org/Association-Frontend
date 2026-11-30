@@ -52,7 +52,7 @@ interface BallDetailsResponse {
 }
 
 const getScoringBaseUrl = () => {
-  return process.env.NEXT_PUBLIC_SCORING_API_URL || 'http://localhost:5500';
+  return process.env.NEXT_PUBLIC_Backend_URL || 'http://localhost:5500';
 };
 
 export async function fetchBallDetails(
@@ -61,7 +61,7 @@ export async function fetchBallDetails(
 ): Promise<BallDetails> {
   const url = `${getScoringBaseUrl()}/api/v1/matches/${matchId}/ball-details/${ballId}`;
 
-  const res = await fetch(url, {
+  const res = await fetch(url, { credentials: 'include',
     headers: { 'ngrok-skip-browser-warning': 'true' },
   });
 

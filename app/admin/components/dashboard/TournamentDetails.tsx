@@ -7,8 +7,8 @@ import { getTournamentLifecycleStatus, TOURNAMENT_STATUS_BADGE, formatTournament
 interface Tournament {
   id: string;
   name: string;
-  startDate: string;
-  endDate: string;
+  start_date: string;
+  end_date: string;
 }
 
 export default function TournamentDetails() {
@@ -20,7 +20,7 @@ export default function TournamentDetails() {
     try {
       
       const response = await fetch(
-        `${process.env.NEXT_PUBLIC_Backend_URL}/tournaments/my-association`,
+        `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments?per_page=100`,
         {
           method: 'GET',
           credentials: "include",
@@ -77,9 +77,9 @@ export default function TournamentDetails() {
       <div className="space-y-4 overflow-y-auto h-[250px] pr-2 no-scrollbar snap-y snap-mandatory scroll-smooth">
         {tournaments.length > 0 ? (
           tournaments.map((t, index) => {
-            const progress = calculateProgress(t.startDate, t.endDate);
+            const progress = calculateProgress(t.start_date, t.end_date);
             const styles = styleConfig[index % styleConfig.length];
-            const lifecycleStatus = getTournamentLifecycleStatus(t.startDate, t.endDate);
+            const lifecycleStatus = getTournamentLifecycleStatus(t.start_date, t.end_date);
 
             return (
               <div key={t.id} className="snap-start pb-2">
@@ -92,7 +92,7 @@ export default function TournamentDetails() {
                 <div className="flex items-center justify-between gap-2 mb-2">
                   <span className="flex items-center gap-1 text-[10px] text-slate-500">
                     <CalendarDays className="w-3 h-3 shrink-0" />
-                    {formatTournamentDateRange(t.startDate, t.endDate)}
+                    {formatTournamentDateRange(t.start_date, t.end_date)}
                   </span>
                   <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0 ${TOURNAMENT_STATUS_BADGE[lifecycleStatus]}`}>
                     {lifecycleStatus}

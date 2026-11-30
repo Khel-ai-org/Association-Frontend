@@ -90,7 +90,10 @@ const socketRef = useRef<Socket | null>(null);
   fetchNotifications();
 
   
-  socketRef.current = io(process.env.NEXT_PUBLIC_Backend_URL || "http://localhost:5701");
+  socketRef.current = io(process.env.NEXT_PUBLIC_Backend_URL || "http://localhost:5701", {
+    withCredentials: true,
+    extraHeaders: { "ngrok-skip-browser-warning": "true" },
+  });
   
   socketRef.current.emit("join", (user as any).id);
 

@@ -11,14 +11,14 @@ interface AddTeamsModalProps {
   onClose: () => void;
   // The scoring service's own tournament id — teams live there, not in the
   // core backend, so this must be externalTournamentId, not the core id.
-  tournamentExternalId: string;
+  tournamentId: string;
   // Max teams allowed (set at tournament creation) and the teams already in it.
   teamCount: number;
   addedTeams: Team[];
   onTeamsAdded: () => void;
 }
 
-export default function AddTeamsModal({ isOpen, onClose, tournamentExternalId, teamCount, addedTeams, onTeamsAdded }: AddTeamsModalProps) {
+export default function AddTeamsModal({ isOpen, onClose, tournamentId, teamCount, addedTeams, onTeamsAdded }: AddTeamsModalProps) {
   const [manualRows, setManualRows] = useState<string[]>([]);
   const [isManualOpen, setIsManualOpen] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -45,8 +45,9 @@ export default function AddTeamsModal({ isOpen, onClose, tournamentExternalId, t
 
     const fetchExistingTeams = async () => {
       try {
-        const response = await fetch(`${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/teams/all-names`, {
+        const response = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/teams/all-names`, {
           method: 'GET',
+          credentials: 'include',
           headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' },
         });
         if (response.ok) {
@@ -190,7 +191,7 @@ export default function AddTeamsModal({ isOpen, onClose, tournamentExternalId, t
       setError(`You can add only ${remainingSlots} more team${remainingSlots === 1 ? '' : 's'} (limit ${teamCount}).`);
       return;
     }
-    if (!tournamentExternalId) {
+    if (!tournamentId) {
       setError('This tournament is missing its scoring-service id — cannot add teams yet.');
       return;
     }
@@ -199,9 +200,10 @@ export default function AddTeamsModal({ isOpen, onClose, tournamentExternalId, t
     setError('');
     try {
       const response = await fetch(
-        `${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/tournaments/${tournamentExternalId}/teams`,
+        `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${tournamentId}/teams`,
         {
           method: 'POST',
+          credentials: 'include',
           headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' },
           body: JSON.stringify({ team_names: teamNames }),
         }
