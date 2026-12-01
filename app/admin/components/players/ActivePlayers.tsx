@@ -20,11 +20,15 @@ interface Player {
   batting_hand?: string;
   bowling_type?: string;
   role?: string;
-  district?: { name: string } | string;
-  club?: { name: string } | string;
+  homeDistrict?: { id: string; name: string } | null;
+  homeClub?: { id: string; name: string } | null;
   registrations?: {
-  type: string;
-}[];
+    type: string;
+    status?: string;
+    district?: { name: string } | null;
+    club?: { name: string } | null;
+    season?: { id: string; name?: string; isActive?: boolean } | null;
+  }[];
 }
 
 interface Season {
@@ -685,8 +689,13 @@ const ActivePlayers = () => {
                 const fullName = player.firstName && player.lastName
                   ? `${player.firstName} ${player.lastName}`
                   : (player.name || "Rahul Sharma");
-                const districtName = typeof player.district === 'object' ? player.district?.name : (player.district || "Mysore");
-                const clubName = typeof player.club === 'object' ? player.club?.name : (player.club || "Chamundi Hills CC");
+                // Registration for the currently active season (a player has one per season)
+                const activeReg = player.registrations?.find(r => r.season?.isActive) ?? player.registrations?.[0];
+                const districtName = player.homeDistrict?.name || activeReg?.district?.name || '—';
+                const clubName = player.homeClub?.name || activeReg?.club?.name || '—';
+                const regType = activeReg?.type
+                  ? activeReg.type.charAt(0) + activeReg.type.slice(1).toLowerCase()
+                  : '—';
 
                 return (
                   <tr
@@ -717,13 +726,7 @@ const ActivePlayers = () => {
 
                     {/* Registration type column */}
                     <td className="py-4 px-6 text-sm font-medium text-gray-700">
-                      {
-    player.registrations?.length
-      ? player.registrations
-          .map(r => r.type.charAt(0) + r.type.slice(1).toLowerCase())
-          .join(' / ')
-      : 'Primary'
-  }
+                      {regType}
                     </td>
 
                     {/* Actions column */}
