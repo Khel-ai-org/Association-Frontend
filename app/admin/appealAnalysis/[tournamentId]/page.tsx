@@ -247,7 +247,7 @@ export default function AppealAnalysisPage() {
   // The scoring backend identifies tournaments by its own id, not the
   // association's — resolved once from the tournament record and reused
   // for every subsequent appeal-analysis fetch (e.g. after posting a comment).
-  const [externalTournamentId, setExternalTournamentId] = useState<string | null>(null);
+  const [scoringTournamentId, setScoringTournamentId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   // Popups work off the appeal's id so they always show the latest data after a refresh.
   const [videoAppealId, setVideoAppealId] = useState<number | string | null>(null);
@@ -305,8 +305,8 @@ export default function AppealAnalysisPage() {
       setLoading(true);
       setLoadError(null);
       const res = await fetch(
-        `${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/tournaments/${scoringTournamentId}/appeal-analysis`,
-        {
+        `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${scoringTournamentId}/appeal-analysis`,
+        { credentials: 'include',
           headers: { "ngrok-skip-browser-warning": "true" },
           cache: "no-store",
         }
@@ -330,7 +330,7 @@ export default function AppealAnalysisPage() {
   // flow (not two chained effects) so there's no race and one place to retry.
   //
   // The singular GET /tournaments/{id} endpoint doesn't return
-  // externalTournamentId, so it's looked up from the operator-tournaments
+  // scoringTournamentId, so it's looked up from the operator-tournaments
   // list instead (same endpoint the tournament grid already uses), which
   // does include it per tournament.
   const loadTournamentAndAppeals = async () => {
@@ -338,25 +338,19 @@ export default function AppealAnalysisPage() {
     setLoading(true);
     setLoadError(null);
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/tournaments/my-association`, {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${tournamentId}`, {
         method: "GET",
         credentials: "include",
         cache: "no-store",
       });
-      if (!res.ok) throw new Error(`Failed to fetch tournaments (HTTP ${res.status})`);
-      const tournaments = await res.json();
-      console.log("Fetched tournaments:", tournaments);
-      const list = Array.isArray(tournaments)
-        ? tournaments
-        : tournaments?.data || tournaments?.tournaments || [];
-      const matchedTournament = list.find((t: any) => t.id === tournamentId);
-      const scoringTournamentId = matchedTournament?.externalTournamentId;
-      if (!scoringTournamentId) throw new Error("This tournament has no linked scoring tournament id");
+      if (!res.ok) throw new Error(`Failed to fetch tournament (HTTP ${res.status})`);
+      const matchedTournament = await res.json();
+      const scoringTournamentId = tournamentId;
 
-      const from = formatReportDate(matchedTournament?.startDate);
-      const to = formatReportDate(matchedTournament?.endDate);
+      const from = formatReportDate(matchedTournament?.start_date);
+      const to = formatReportDate(matchedTournament?.end_date);
       setReportPeriod(from && to ? `${from} – ${to}` : from || to);
-      setExternalTournamentId(scoringTournamentId);
+      setScoringTournamentId(scoringTournamentId);
       await fetchAppealData(scoringTournamentId);
     } catch (err: any) {
       console.error("Failed to resolve scoring tournament id:", err);
@@ -499,7 +493,7 @@ export default function AppealAnalysisPage() {
       setSubmittingComment(true);
       const appealId = videoAppealId;
 
-      const res = await fetch(`${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/appeal/${appealId}`, {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/appeal/${appealId}`, { credentials: 'include',
         method: "PATCH",
         headers: {
           "ngrok-skip-browser-warning": "true",
@@ -529,7 +523,7 @@ export default function AppealAnalysisPage() {
         );
 
         setNewComment("");
-        if (externalTournamentId) fetchAppealData(externalTournamentId);
+        if (scoringTournamentId) fetchAppealData(scoringTournamentId);
       } else {
         alert(json?.message || "Failed to post comment");
       }
@@ -548,7 +542,7 @@ export default function AppealAnalysisPage() {
     setSubmittingJudgement(true);
     setJudgementError("");
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/appeal/${judgingAppeal.appeal_id}`, {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/appeal/${judgingAppeal.appeal_id}`, { credentials: 'include',
         method: "PATCH",
         headers: {
           "ngrok-skip-browser-warning": "true",
@@ -569,7 +563,7 @@ export default function AppealAnalysisPage() {
       }
       setJudgingAppeal(null);
       setJudgementChoice("");
-      if (externalTournamentId) fetchAppealData(externalTournamentId);
+      if (scoringTournamentId) fetchAppealData(scoringTournamentId);
     } catch (err) {
       console.error("Error posting umpire judgement:", err);
       setJudgementError(friendlyError("failed to fetch"));
@@ -807,8 +801,9 @@ export default function AppealAnalysisPage() {
         <div className="flex md:justify-end gap-3">
           <button
             onClick={handleExport}
-            disabled={exporting || !tournamentId}
-            className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-sm font-semibold flex items-center gap-2 transition-all shadow-xs cursor-pointer disabled:opacity-50"
+            disabled={exporting || !tournamentId || loading || appeals.length === 0}
+            title={!loading && appeals.length === 0 ? 'No appeals to export' : undefined}
+            className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-sm font-semibold flex items-center gap-2 transition-all shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {exporting ? (
               <>

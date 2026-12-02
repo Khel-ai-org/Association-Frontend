@@ -14,24 +14,20 @@ export interface Ground {
   groundCapacity?: number | null;
 }
 
+// Shape of GET {ScoringAPI}/api/v1/tournaments/:id — `id` keys every scoring-API call.
 export interface TournamentDetail {
   id: string;
-  // The scoring-service's own id for this tournament — every scoring-API
-  // call (teams, fixtures, matches/schedule) must be keyed by this, not `id`.
-  externalTournamentId?: string;
   name: string;
-  location: string;
-  category?: string;
-  teamCount: number;
-  oversPerMatch?: number;
-  // Snake_case — matches the Tournament entity's own column names (its other
-  // columns here are camelCase; these two aren't).
+  location: string | null;
+  team_count: number;
+  overs_per_match?: number;
   match_type?: string;
   test_days?: number | null;
-  // Scoring type picked on create: round_robin_knockout_single / _double / bilateral_series (null for older ones).
-  tournament_type?: string | null;
-  startDate: string;
-  endDate: string;
+  // round_robin / knockout / round_robin_knockout_single / _double / bilateral_series
+  type?: string | null;
+  start_date: string;
+  end_date: string;
+  status?: string;
   grounds?: Ground[];
 }
 

@@ -62,9 +62,9 @@ const handleVerify = async () => {
     const code = otp.join("");
     try {
       setLoading(true);
-      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/auth/verify-otp`, {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/auth/verify-otp`, { credentials: 'include',
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "true" },
         body: JSON.stringify({ email, otp: code }),
       });
 
@@ -86,9 +86,9 @@ const handleVerify = async () => {
   const handleResend = async () => {
     try {
       setLoading(true);
-      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/auth/resend-otp`, {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/auth/resend-otp`, { credentials: 'include',
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "true" },
         body: JSON.stringify({ email }),
       });
 

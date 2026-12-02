@@ -4,6 +4,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { X, Trophy, ChevronDown, Search } from 'lucide-react';
 import { Ground } from '../../types/tournament';
 import StatusModal from '@/app/components/auth/StatusModal';
+import { createLogger } from '@/app/utils/logger';
+
+const log = createLogger('CreateTournament');
 
 interface CreateTournamentModalProps {
   isOpen: boolean;
@@ -32,9 +35,7 @@ type TournamentType = typeof TOURNAMENT_TYPES[number]['value'];
 const initialFormData = {
   tournamentType: '' as TournamentType | '',
   name: '',
-  location: '',
   groundIds: [] as string[],
-  category: '',
   teamCount: '',
   matchType: '' as MatchType | '',
   oversPerMatch: '',
@@ -120,14 +121,9 @@ export default function CreateTournamentModal({ isOpen, onClose, onCreated }: Cr
 
   const validateForm = () => {
     const newErrors: Record<string, string> = {};
-    const alphaRegex = /^[A-Za-z\s]+$/;
 
     if (!formData.name.trim()) newErrors.name = 'Tournament name is required';
-    if (!formData.location.trim() || !alphaRegex.test(formData.location)) {
-      newErrors.location = 'Location is required (Alphabets only)';
-    }
     if (formData.groundIds.length === 0) newErrors.groundIds = 'Please select at least one ground';
-    if (!formData.category.trim()) newErrors.category = 'Match category is required';
     if (!formData.teamCount || isNaN(Number(formData.teamCount)) || Number(formData.teamCount) <= 0) {
       newErrors.teamCount = 'Must be a valid number greater than 0';
     }
@@ -152,47 +148,49 @@ export default function CreateTournamentModal({ isOpen, onClose, onCreated }: Cr
       }
     }
 
+    if (Object.keys(newErrors).length) log.warn('validation failed', newErrors);
+    else log.debug('validation passed');
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    log.info('submit started', formData);
     if (!validateForm()) return;
 
     setSubmitting(true);
+    log.debug('sending POST /api/v1/tournaments');
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/tournaments`, {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: formData.name.trim(),
-          location: formData.location.trim(),
-          category: formData.category.trim(),
-          teamCount: parseInt(formData.teamCount, 10),
-          // `match_type`/`test_days` — snake_case, matching Tournament.ts's
-          // own column names (unlike its other, camelCase columns).
+          type: formData.tournamentType,
+          team_count: parseInt(formData.teamCount, 10),
           match_type: formData.matchType,
-          tournament_type: formData.tournamentType,
           test_days: formData.matchType === 'TEST' ? parseInt(formData.testDays, 10) : null,
-          oversPerMatch: formData.matchType === 'TEST' ? 0 : parseInt(formData.oversPerMatch, 10),
-          startDate: formData.startDate,
-          endDate: formData.endDate,
+          overs_per_match: formData.matchType === 'TEST' ? 0 : parseInt(formData.oversPerMatch, 10),
+          start_date: formData.startDate,
+          end_date: formData.endDate,
           groundIds: formData.groundIds,
         }),
       });
 
+      log.info('create response', { status: response.status, ok: response.ok });
       if (response.ok) {
         handleClose();
         onCreated();
         setShowSuccess(true);
       } else {
         const errorData = await response.json().catch(() => null);
-        setErrors({ submit: errorData?.message || 'Failed to create tournament' });
+        log.error('create failed', { status: response.status, errorData });
+        setErrors({ submit: errorData?.error || errorData?.message || 'Failed to create tournament' });
       }
     } catch (error) {
-      console.error('Error creating tournament:', error);
+      log.error('network/unexpected error while creating tournament', error);
       setErrors({ submit: 'Network error. Failed to create tournament' });
     } finally {
       setSubmitting(false);
@@ -234,8 +232,51 @@ export default function CreateTournamentModal({ isOpen, onClose, onCreated }: Cr
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="relative md:col-span-2" ref={tournamentTypeDropdownRef}>
+                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Tournament Type<span className="text-red-500"> *</span></label>
+                <div
+                  onClick={() => setIsTournamentTypeDropdownOpen((prev) => !prev)}
+                  className={`w-full px-4 py-3 rounded-xl border ${errors.tournamentType ? 'border-red-500' : 'border-slate-200'} bg-white text-sm cursor-pointer flex justify-between items-center outline-none transition-all`}
+                >
+                  <span className={formData.tournamentType ? 'text-gray-700' : 'text-gray-400'}>
+                    {TOURNAMENT_TYPES.find((t) => t.value === formData.tournamentType)?.label ?? 'Select Tournament Type'}
+                  </span>
+                  <ChevronDown className={`w-4 h-4 text-gray-400 shrink-0 transition-transform ${isTournamentTypeDropdownOpen ? 'rotate-180' : ''}`} />
+                </div>
+                {errors.tournamentType && <p className="text-red-500 text-xs mt-1">{errors.tournamentType}</p>}
+
+                {isTournamentTypeDropdownOpen && (
+                  <div className="absolute left-0 top-full w-full mt-2 bg-white border border-slate-100 rounded-xl shadow-xl z-50 p-2.5 space-y-0.5">
+                    {TOURNAMENT_TYPES.map((t) => {
+                      const selected = formData.tournamentType === t.value;
+                      return (
+                        <div
+                          key={t.value}
+                          onClick={() => {
+                            const isBilateral = t.value === 'bilateral_series';
+                            const wasBilateral = formData.tournamentType === 'bilateral_series';
+                            setFormData({
+                              ...formData,
+                              tournamentType: t.value,
+                              // Bilateral = exactly 2 teams; switching away frees the field again.
+                              teamCount: isBilateral ? '2' : wasBilateral ? '' : formData.teamCount,
+                            });
+                            if (isBilateral) setErrors((prev) => ({ ...prev, teamCount: '' }));
+                            setIsTournamentTypeDropdownOpen(false);
+                          }}
+                          className="px-2.5 py-2 rounded-lg hover:bg-slate-50 cursor-pointer"
+                        >
+                          <span className={`block text-sm ${selected ? 'text-blue-600 font-semibold' : 'text-slate-700'}`}>{t.label}</span>
+                          <span className="block text-xs text-slate-400">{t.hint}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
               <div>
-                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Tournament</label>
+                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Tournament Name<span className="text-red-500"> *</span></label>
                 <input
                   type="text"
                   placeholder="Enter Tournament Name"
@@ -245,20 +286,9 @@ export default function CreateTournamentModal({ isOpen, onClose, onCreated }: Cr
                 />
                 {errors.name && <p className="text-red-500 text-xs mt-1">{errors.name}</p>}
               </div>
-              <div>
-                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Location</label>
-                <input
-                  type="text"
-                  placeholder="Enter Location"
-                  className={`w-full px-4 py-3 rounded-xl border ${errors.location ? 'border-red-500' : 'border-slate-200'} focus:border-blue-500 outline-none text-sm text-gray-700`}
-                  value={formData.location}
-                  onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                />
-                {errors.location && <p className="text-red-500 text-xs mt-1">{errors.location}</p>}
-              </div>
 
               <div className="relative" ref={groundDropdownRef}>
-                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Select Ground</label>
+                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Select Ground<span className="text-red-500"> *</span></label>
                 <div
                   onClick={() => setIsGroundDropdownOpen((prev) => !prev)}
                   className={`w-full px-4 py-3 rounded-xl border ${errors.groundIds ? 'border-red-500' : 'border-slate-200'} bg-white text-sm cursor-pointer flex justify-between items-center outline-none transition-all`}
@@ -325,20 +355,9 @@ export default function CreateTournamentModal({ isOpen, onClose, onCreated }: Cr
                   </div>
                 )}
               </div>
-              <div>
-                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Match Category</label>
-                <input
-                  type="text"
-                  placeholder="e.g. T20 Professional"
-                  className={`w-full px-4 py-3 rounded-xl border ${errors.category ? 'border-red-500' : 'border-slate-200'} focus:border-blue-500 outline-none text-sm text-gray-700`}
-                  value={formData.category}
-                  onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                />
-                {errors.category && <p className="text-red-500 text-xs mt-1">{errors.category}</p>}
-              </div>
 
               <div>
-                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Team Count</label>
+                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Team Count<span className="text-red-500"> *</span></label>
                 <input
                   type="text"
                   inputMode="numeric"
@@ -356,51 +375,8 @@ export default function CreateTournamentModal({ isOpen, onClose, onCreated }: Cr
                 )}
               </div>
 
-              <div className="relative" ref={tournamentTypeDropdownRef}>
-                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Tournament Type</label>
-                <div
-                  onClick={() => setIsTournamentTypeDropdownOpen((prev) => !prev)}
-                  className={`w-full px-4 py-3 rounded-xl border ${errors.tournamentType ? 'border-red-500' : 'border-slate-200'} bg-white text-sm cursor-pointer flex justify-between items-center outline-none transition-all`}
-                >
-                  <span className={formData.tournamentType ? 'text-gray-700' : 'text-gray-400'}>
-                    {TOURNAMENT_TYPES.find((t) => t.value === formData.tournamentType)?.label ?? 'Select Tournament Type'}
-                  </span>
-                  <ChevronDown className={`w-4 h-4 text-gray-400 shrink-0 transition-transform ${isTournamentTypeDropdownOpen ? 'rotate-180' : ''}`} />
-                </div>
-                {errors.tournamentType && <p className="text-red-500 text-xs mt-1">{errors.tournamentType}</p>}
-
-                {isTournamentTypeDropdownOpen && (
-                  <div className="absolute left-0 top-full w-full mt-2 bg-white border border-slate-100 rounded-xl shadow-xl z-50 p-2.5 space-y-0.5">
-                    {TOURNAMENT_TYPES.map((t) => {
-                      const selected = formData.tournamentType === t.value;
-                      return (
-                        <div
-                          key={t.value}
-                          onClick={() => {
-                            const isBilateral = t.value === 'bilateral_series';
-                            const wasBilateral = formData.tournamentType === 'bilateral_series';
-                            setFormData({
-                              ...formData,
-                              tournamentType: t.value,
-                              // Bilateral = exactly 2 teams; switching away frees the field again.
-                              teamCount: isBilateral ? '2' : wasBilateral ? '' : formData.teamCount,
-                            });
-                            if (isBilateral) setErrors((prev) => ({ ...prev, teamCount: '' }));
-                            setIsTournamentTypeDropdownOpen(false);
-                          }}
-                          className="px-2.5 py-2 rounded-lg hover:bg-slate-50 cursor-pointer"
-                        >
-                          <span className={`block text-sm ${selected ? 'text-blue-600 font-semibold' : 'text-slate-700'}`}>{t.label}</span>
-                          <span className="block text-xs text-slate-400">{t.hint}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
               <div className="relative" ref={matchTypeDropdownRef}>
-                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Match Type</label>
+                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Match Type<span className="text-red-500"> *</span></label>
                 <div
                   onClick={() => setIsMatchTypeDropdownOpen((prev) => !prev)}
                   className={`w-full px-4 py-3 rounded-xl border ${errors.matchType ? 'border-red-500' : 'border-slate-200'} bg-white text-sm cursor-pointer flex justify-between items-center outline-none transition-all`}
@@ -429,7 +405,7 @@ export default function CreateTournamentModal({ isOpen, onClose, onCreated }: Cr
 
               {!formData.matchType ? null : formData.matchType === 'TEST' ? (
                 <div>
-                  <label className="block text-sm font-semibold text-slate-500 mb-1.5">Test Days (1-5)</label>
+                  <label className="block text-sm font-semibold text-slate-500 mb-1.5">Test Days (1-5)<span className="text-red-500"> *</span></label>
                   <input
                     type="text"
                     inputMode="numeric"
@@ -444,8 +420,7 @@ export default function CreateTournamentModal({ isOpen, onClose, onCreated }: Cr
               ) : (
                 <div>
                   <label className="block text-sm font-semibold text-slate-500 mb-1.5">
-                    Over per Match {formData.matchType === 'CUSTOM' ? '' : '(Fixed)'}
-                  </label>
+                    Over per Match {formData.matchType === 'CUSTOM' ? '' : '(Fixed)'}<span className="text-red-500"> *</span></label>
                   <input
                     type="text"
                     inputMode="numeric"
@@ -461,7 +436,7 @@ export default function CreateTournamentModal({ isOpen, onClose, onCreated }: Cr
               )}
 
               <div>
-                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Start Date</label>
+                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Start Date<span className="text-red-500"> *</span></label>
                 <input
                   type="date"
                   className={`w-full px-4 py-3 rounded-xl border ${errors.startDate ? 'border-red-500' : 'border-slate-200'} focus:border-blue-500 outline-none text-sm text-gray-700 cursor-pointer`}
@@ -472,7 +447,7 @@ export default function CreateTournamentModal({ isOpen, onClose, onCreated }: Cr
                 {errors.startDate && <p className="text-red-500 text-xs mt-1">{errors.startDate}</p>}
               </div>
               <div>
-                <label className="block text-sm font-semibold text-slate-500 mb-1.5">End Date</label>
+                <label className="block text-sm font-semibold text-slate-500 mb-1.5">End Date<span className="text-red-500"> *</span></label>
                 <input
                   type="date"
                   className={`w-full px-4 py-3 rounded-xl border ${errors.endDate ? 'border-red-500' : 'border-slate-200'} focus:border-blue-500 outline-none text-sm text-gray-700 cursor-pointer`}

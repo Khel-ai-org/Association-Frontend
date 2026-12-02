@@ -5,20 +5,23 @@ import * as XLSX from 'xlsx';
 import { X, Users, Upload, Plus, Trash2, ChevronDown, ChevronRight } from 'lucide-react';
 import { Team } from '../../types/tournament';
 import StatusModal from '@/app/components/auth/StatusModal';
+import { createLogger } from '@/app/utils/logger';
+
+const log = createLogger('AddTeams');
 
 interface AddTeamsModalProps {
   isOpen: boolean;
   onClose: () => void;
   // The scoring service's own tournament id — teams live there, not in the
   // core backend, so this must be externalTournamentId, not the core id.
-  tournamentExternalId: string;
+  tournamentId: string;
   // Max teams allowed (set at tournament creation) and the teams already in it.
   teamCount: number;
   addedTeams: Team[];
   onTeamsAdded: () => void;
 }
 
-export default function AddTeamsModal({ isOpen, onClose, tournamentExternalId, teamCount, addedTeams, onTeamsAdded }: AddTeamsModalProps) {
+export default function AddTeamsModal({ isOpen, onClose, tournamentId, teamCount, addedTeams, onTeamsAdded }: AddTeamsModalProps) {
   const [manualRows, setManualRows] = useState<string[]>([]);
   const [isManualOpen, setIsManualOpen] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -45,8 +48,9 @@ export default function AddTeamsModal({ isOpen, onClose, tournamentExternalId, t
 
     const fetchExistingTeams = async () => {
       try {
-        const response = await fetch(`${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/teams/all-names`, {
+        const response = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/teams/all-names`, {
           method: 'GET',
+          credentials: 'include',
           headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' },
         });
         if (response.ok) {
@@ -176,6 +180,7 @@ export default function AddTeamsModal({ isOpen, onClose, tournamentExternalId, t
   };
 
   const handleSubmit = async () => {
+    log.info('submit started', { tournamentId, queued: queuedCount, remainingSlots, teamCount });
     // Manually-typed rows and imported rows both land in manualRows already;
     // "Select Teams" picks existing teams by id, so resolve those back to
     // their names too — this endpoint takes team names only, not ids.
@@ -183,14 +188,17 @@ export default function AddTeamsModal({ isOpen, onClose, tournamentExternalId, t
     const teamNames = collectNewNames(manualRows, selectedTeamIds);
 
     if (teamNames.length === 0) {
+      log.warn('validation failed', { reason: 'Add or select at least one team before submitting.' });
       setError('Add or select at least one team before submitting.');
       return;
     }
     if (teamNames.length > remainingSlots) {
+      log.warn('validation failed', { reason: `You can add only ${remainingSlots} more team${remainingSlots === 1 ? '' : 's'} (limit ${teamCount}).` });
       setError(`You can add only ${remainingSlots} more team${remainingSlots === 1 ? '' : 's'} (limit ${teamCount}).`);
       return;
     }
-    if (!tournamentExternalId) {
+    if (!tournamentId) {
+      log.warn('validation failed', { reason: 'This tournament is missing its scoring-service id — cannot add teams yet.' });
       setError('This tournament is missing its scoring-service id — cannot add teams yet.');
       return;
     }
@@ -199,14 +207,16 @@ export default function AddTeamsModal({ isOpen, onClose, tournamentExternalId, t
     setError('');
     try {
       const response = await fetch(
-        `${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/tournaments/${tournamentExternalId}/teams`,
+        `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${tournamentId}/teams`,
         {
           method: 'POST',
+          credentials: 'include',
           headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' },
           body: JSON.stringify({ team_names: teamNames }),
         }
       );
 
+      log.info('add teams response', { status: response.status, ok: response.ok, names: teamNames });
       if (response.ok) {
         setAddedCount(teamNames.length);
         onTeamsAdded();
@@ -214,10 +224,11 @@ export default function AddTeamsModal({ isOpen, onClose, tournamentExternalId, t
         setShowSuccess(true);
       } else {
         const errorData = await response.json().catch(() => null);
+        log.error('add teams failed', { status: response.status, errorData });
         setError(errorData?.error || errorData?.message || 'Failed to add teams');
       }
     } catch (err) {
-      console.error('Error adding teams:', err);
+      log.error('network/unexpected error while adding teams', err);
       setError('Network error. Failed to add teams');
     } finally {
       setSubmitting(false);
@@ -243,8 +254,13 @@ export default function AddTeamsModal({ isOpen, onClose, tournamentExternalId, t
           </div>
           <h2 className="text-2xl font-bold text-slate-900">Add Teams</h2>
           <p className="text-sm text-slate-500 mt-1">
-            {addedTeams.length} of {teamCount} added · {remainingSlots} slot{remainingSlots === 1 ? '' : 's'} left
+            {addedTeams.length + queuedCount} of {teamCount} teams · {Math.max(remainingSlots - queuedCount, 0)} slot{remainingSlots - queuedCount === 1 ? '' : 's'} left
           </p>
+          {queuedCount > 0 && (
+            <p className="text-xs font-semibold text-[#5D5FEF] mt-1">
+              {queuedCount} team{queuedCount === 1 ? '' : 's'} selected to add
+            </p>
+          )}
         </div>
 
         {/* Body — independently scrollable */}

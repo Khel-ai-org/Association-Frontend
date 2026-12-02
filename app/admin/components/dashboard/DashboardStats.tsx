@@ -172,7 +172,7 @@ export default function DashboardStats() {
       const fetchData = async () => {
         setLoading(true);
         try {
-          const response = await fetch(`${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/statistics/leaders`, {
+          const response = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/statistics/leaders`, { credentials: 'include',
   method: 'GET', // or your required method
   headers: {
     "ngrok-skip-browser-warning": "true",

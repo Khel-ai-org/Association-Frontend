@@ -69,10 +69,10 @@ export const RefereeActionModal: React.FC<RefereeActionModalProps> = ({
       return;
     }
 
-    const targetUrl = `${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/teams/template/${encodeURIComponent(cocTeam.trim())}`;
+    const targetUrl = `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/teams/template/${encodeURIComponent(cocTeam.trim())}`;
     console.log("Fetching squad template from:", targetUrl);
 
-    fetch(targetUrl, {
+    fetch(targetUrl, { credentials: 'include',
       headers: { "ngrok-skip-browser-warning": "true" }
     })
       .then((res) => {
@@ -405,7 +405,7 @@ export const RefereeActionModal: React.FC<RefereeActionModalProps> = ({
     setError("");
 
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/matches/${matchId}/balls/${ballId}/coc`, {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/matches/${matchId}/balls/${ballId}/coc`, { credentials: 'include',
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -460,7 +460,7 @@ export const RefereeActionModal: React.FC<RefereeActionModalProps> = ({
     setError("");
 
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/matches/${matchId}/balls/${ballId}/suspect`, {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/matches/${matchId}/balls/${ballId}/suspect`, { credentials: 'include',
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -505,7 +505,7 @@ export const RefereeActionModal: React.FC<RefereeActionModalProps> = ({
     setError("");
 
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/matches/${matchId}/balls/${ballId}/celebrations`, {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/matches/${matchId}/balls/${ballId}/celebrations`, { credentials: 'include',
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -591,7 +591,7 @@ export const RefereeActionModal: React.FC<RefereeActionModalProps> = ({
     setError("");
 
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/matches/${matchId}/balls/${ballId}/appeal`, {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/matches/${matchId}/balls/${ballId}/appeal`, { credentials: 'include',
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',

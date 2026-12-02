@@ -24,7 +24,8 @@ export default function PerformanceCards() {
   useEffect(() => {
     const fetchStats = async () => {
       try {
-        const res = await fetch(`${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/dashboard/overview`, {
+        const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/dashboard/overview`, {
+          credentials: 'include',
           headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' },
         });
         const data = res.ok ? await res.json() : {};

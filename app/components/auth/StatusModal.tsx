@@ -1,6 +1,13 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { X, CheckCircle2, AlertCircle } from "lucide-react";
+import { createLogger } from "@/app/utils/logger";
+
+const log = createLogger("StatusModal");
+
+// The popup closes itself after this long if the user doesn't dismiss it first.
+const AUTO_CLOSE_MS = 2500;
 
 interface StatusModalProps {
   isOpen: boolean;
@@ -11,6 +18,22 @@ interface StatusModalProps {
 }
 
 export default function StatusModal({ isOpen, onClose, type, title, message }: StatusModalProps) {
+  // Keep the latest onClose without restarting the timer when the parent re-renders.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    log.info("popup shown", { type, title, message });
+    const timer = setTimeout(() => {
+      log.debug("popup auto-closed", { title, afterMs: AUTO_CLOSE_MS });
+      onCloseRef.current();
+    }, AUTO_CLOSE_MS);
+    return () => clearTimeout(timer);
+  }, [isOpen, type, title, message]);
+
   if (!isOpen) return null;
 
   return (

@@ -62,8 +62,7 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
   const [loadingTeams, setLoadingTeams] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const [isGroupMode, setIsGroupMode] = useState(true);
-  const isBilateral = tournament?.tournament_type === 'bilateral_series';
+  const isBilateral = tournament?.type === 'bilateral_series';
   const [isAddTeamsOpen, setIsAddTeamsOpen] = useState(false);
   const [isGenerateFixtureOpen, setIsGenerateFixtureOpen] = useState(false);
   const [fixturesExist, setFixturesExist] = useState(false);
@@ -81,7 +80,7 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
 
   const fetchTournament = useCallback(async () => {
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/tournaments/${tournamentId}`, {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${tournamentId}`, {
         method: 'GET',
         credentials: 'include',
       });
@@ -98,16 +97,15 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
     fetchTournament();
   }, [fetchTournament]);
 
-  // Teams live in the scoring service, keyed by the tournament's
-  // externalTournamentId — not the core tournamentId — so this can only run
-  // once the tournament header has loaded.
-  const fetchTeams = useCallback(async (externalId: string) => {
+  // Teams live in the scoring service, keyed by the tournament id.
+  const fetchTeams = useCallback(async (tournamentId: string) => {
     setLoadingTeams(true);
     try {
       const response = await fetch(
-        `${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/tournaments/${externalId}/teams`,
+        `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${tournamentId}/teams`,
         {
           method: 'GET',
+          credentials: 'include',
           headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' },
         }
       );
@@ -123,22 +121,18 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
   }, []);
 
   useEffect(() => {
-    if (tournament?.externalTournamentId) {
-      fetchTeams(tournament.externalTournamentId);
-    } else if (tournament) {
-      // Tournament loaded but has no externalTournamentId — nothing to fetch.
-      setLoadingTeams(false);
-    }
-  }, [tournament, fetchTeams]);
+    fetchTeams(tournamentId);
+  }, [tournamentId, fetchTeams]);
 
   // Check whether fixtures have already been generated for this tournament,
   // so "Generate Fixture" can be disabled instead of letting it run twice.
-  const checkFixturesExist = useCallback(async (externalId: string) => {
+  const checkFixturesExist = useCallback(async (tournamentId: string) => {
     try {
       const response = await fetch(
-        `${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/tournaments/${externalId}/matches`,
+        `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${tournamentId}/matches`,
         {
           method: 'GET',
+          credentials: 'include',
           headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' },
         }
       );
@@ -153,18 +147,17 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
   }, []);
 
   useEffect(() => {
-    if (tournament?.externalTournamentId) {
-      checkFixturesExist(tournament.externalTournamentId);
-    }
-  }, [tournament, checkFixturesExist]);
+    checkFixturesExist(tournamentId);
+  }, [tournamentId, checkFixturesExist]);
 
-  const fetchStandings = useCallback(async (externalId: string) => {
+  const fetchStandings = useCallback(async (tournamentId: string) => {
     setLoadingStandings(true);
     try {
       const response = await fetch(
-        `${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/tournaments/${externalId}/standings/overall`,
+        `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${tournamentId}/standings/overall`,
         {
           method: 'GET',
+          credentials: 'include',
           headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' },
         }
       );
@@ -182,15 +175,16 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
   }, []);
 
   useEffect(() => {
-    if (tournament?.externalTournamentId && !isBilateral) {
-      fetchStandings(tournament.externalTournamentId);
-    } else if (tournament) {
+    if (!tournament) return;
+    if (!isBilateral) {
+      fetchStandings(tournamentId);
+    } else {
       setLoadingStandings(false);
     }
-  }, [tournament, fetchStandings, isBilateral]);
+  }, [tournament, tournamentId, fetchStandings, isBilateral]);
 
   const teamUrl = (team: Team) =>
-    `${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/tournaments/${tournament?.externalTournamentId}/teams/${team.id}`;
+    `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${tournamentId}/teams/${team.id}`;
 
   const errorFrom = async (res: Response, fallback: string) => {
     const data = await res.json().catch(() => null);
@@ -198,7 +192,7 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
   };
 
   const handleRenameTeam = async () => {
-    if (!editingTeam || !tournament?.externalTournamentId) return;
+    if (!editingTeam) return;
     const name = editName.trim();
     if (!name) {
       setTeamActionError('Team name cannot be empty.');
@@ -213,6 +207,7 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
     try {
       const res = await fetch(teamUrl(editingTeam), {
         method: 'PATCH',
+        credentials: 'include',
         headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' },
         body: JSON.stringify({ name }),
       });
@@ -221,8 +216,8 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
         return;
       }
       setEditingTeam(null);
-      await fetchTeams(tournament.externalTournamentId);
-      fetchStandings(tournament.externalTournamentId);
+      await fetchTeams(tournamentId);
+      fetchStandings(tournamentId);
       setTeamStatus({ type: 'success', title: 'Team Updated', message: `The team is now named "${name}".` });
     } catch (error) {
       console.error('Error updating team:', error);
@@ -233,12 +228,13 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
   };
 
   const handleDeleteTeam = async () => {
-    if (!deletingTeam || !tournament?.externalTournamentId) return;
+    if (!deletingTeam) return;
     setTeamActionBusy(true);
     setTeamActionError('');
     try {
       const res = await fetch(teamUrl(deletingTeam), {
         method: 'DELETE',
+        credentials: 'include',
         headers: { 'ngrok-skip-browser-warning': 'true' },
       });
       if (!res.ok) {
@@ -247,8 +243,8 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
       }
       const deletedName = deletingTeam.name;
       setDeletingTeam(null);
-      await fetchTeams(tournament.externalTournamentId);
-      fetchStandings(tournament.externalTournamentId);
+      await fetchTeams(tournamentId);
+      fetchStandings(tournamentId);
       setTeamStatus({ type: 'success', title: 'Team Deleted', message: `"${deletedName}" has been removed from the tournament.` });
     } catch (error) {
       console.error('Error deleting team:', error);
@@ -259,10 +255,10 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
   };
 
   const calculateProgress = () => {
-    if (!tournament || !tournament.startDate || !tournament.endDate) return 0;
+    if (!tournament || !tournament.start_date || !tournament.end_date) return 0;
     const now = new Date().getTime();
-    const start = new Date(tournament.startDate).getTime();
-    const end = new Date(tournament.endDate).getTime();
+    const start = new Date(tournament.start_date).getTime();
+    const end = new Date(tournament.end_date).getTime();
     if (now < start) return 0;
     if (now > end) return 100;
     return Math.round(((now - start) / (end - start)) * 100);
@@ -285,33 +281,14 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
           </div>
         </div>
 
-        <div className="flex w-full sm:w-auto bg-white rounded-xl border border-slate-200 p-1">
-          {/* A bilateral series has no groups or league — it's the only option. */}
-          {isBilateral ? (
-          <span className="flex-1 sm:flex-none px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg whitespace-nowrap bg-[#0F1117] text-white text-center">
-            Bilateral Series
-          </span>
-          ) : (
-          <>
-          <button
-            onClick={() => setIsGroupMode(true)}
-            className={`flex-1 sm:flex-none px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg whitespace-nowrap transition-all ${
-              isGroupMode ? 'bg-[#0F1117] text-white' : 'text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            Group Tournament
-          </button>
-          <button
-            onClick={() => setIsGroupMode(false)}
-            className={`flex-1 sm:flex-none px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg whitespace-nowrap transition-all ${
-              !isGroupMode ? 'bg-[#0F1117] text-white' : 'text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            League Tournament
-          </button>
-          </>
-          )}
-        </div>
+        {/* Group vs league is chosen inside the Generate Fixture modal. */}
+        {isBilateral && (
+          <div className="flex w-full sm:w-auto bg-white rounded-xl border border-slate-200 p-1">
+            <span className="flex-1 sm:flex-none px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg whitespace-nowrap bg-[#0F1117] text-white text-center">
+              Bilateral Series
+            </span>
+          </div>
+        )}
       </div>
 
       {tournament && (
@@ -321,7 +298,7 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
           </div>
           <div className="hidden md:block h-8 w-[1px] bg-slate-200" />
           <div className="flex flex-wrap items-center justify-center gap-4 md:gap-6 flex-1 w-full">
-            <span className="text-sm font-medium text-slate-700">{tournament.teamCount} Teams</span>
+            <span className="text-sm font-medium text-slate-700">{tournament.team_count} Teams</span>
             <div className="text-slate-300 hidden sm:block">•</div>
             <span className="text-sm font-medium text-slate-700">{tournament.location}</span>
           </div>
@@ -352,11 +329,11 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
             </div>
             <button
               onClick={() => setIsAddTeamsOpen(true)}
-              disabled={teams.length >= (tournament?.teamCount ?? 0) || fixturesExist}
+              disabled={teams.length >= (tournament?.team_count ?? 0) || fixturesExist}
               title={
                 fixturesExist
                   ? 'The fixture has already been generated — teams can no longer be added'
-                  : teams.length >= (tournament?.teamCount ?? 0)
+                  : teams.length >= (tournament?.team_count ?? 0)
                   ? 'All teams have already been added'
                   : undefined
               }
@@ -474,17 +451,17 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
             </>
           ) : (
             <>
-              {teams.length > 0 && teams.length < (tournament?.teamCount ?? 0) && (
+              {teams.length > 0 && teams.length < (tournament?.team_count ?? 0) && (
                 <p className="text-xs text-amber-600 font-medium">
-                  Add all {tournament?.teamCount ?? 0} teams before generating the fixture — {teams.length} added so far.
+                  Add all {tournament?.team_count ?? 0} teams before generating the fixture — {teams.length} added so far.
                 </p>
               )}
               <button
-                disabled={teams.length === 0 || teams.length < (tournament?.teamCount ?? 0)}
+                disabled={teams.length === 0 || teams.length < (tournament?.team_count ?? 0)}
                 onClick={() => setIsGenerateFixtureOpen(true)}
                 title={
-                  teams.length < (tournament?.teamCount ?? 0)
-                    ? `Add all ${tournament?.teamCount ?? 0} teams before generating the fixture (${teams.length} added so far)`
+                  teams.length < (tournament?.team_count ?? 0)
+                    ? `Add all ${tournament?.team_count ?? 0} teams before generating the fixture (${teams.length} added so far)`
                     : undefined
                 }
                 className="bg-[#0F1117] text-white px-8 py-3.5 rounded-2xl font-bold text-sm hover:bg-slate-800 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
@@ -633,21 +610,20 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
       <AddTeamsModal
         isOpen={isAddTeamsOpen}
         onClose={() => setIsAddTeamsOpen(false)}
-        tournamentExternalId={tournament?.externalTournamentId || ''}
-        teamCount={tournament?.teamCount ?? 0}
+        tournamentId={tournamentId}
+        teamCount={tournament?.team_count ?? 0}
         addedTeams={teams}
-        onTeamsAdded={() => tournament?.externalTournamentId && fetchTeams(tournament.externalTournamentId)}
+        onTeamsAdded={() => fetchTeams(tournamentId)}
       />
 
       <GenerateFixtureModal
         isOpen={isGenerateFixtureOpen}
         onClose={() => setIsGenerateFixtureOpen(false)}
-        tournamentExternalId={tournament?.externalTournamentId || ''}
+        tournamentId={tournamentId}
         teams={teams}
         grounds={tournament?.grounds || []}
-        isGroupMode={isGroupMode}
         isBilateral={isBilateral}
-        startDate={tournament?.startDate}
+        startDate={tournament?.start_date}
         onGenerated={() => {
           setFixturesExist(true);
           router.push(`/admin/tournament/${tournamentId}/matches`);

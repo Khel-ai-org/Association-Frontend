@@ -10,18 +10,15 @@ import MatchTypeFilter from '../tournament/MatchTypeFilter';
 import TournamentWinner from '../tournament/TournamentWinner';
 
 interface Tournament {
-  tournament_type?: string | null;
   id: string;
   name: string;
-  teamCount: number;
-  location: string;
-  startDate: string;
-  endDate: string;
-  createdAt?: string;
-  category?: string;
+  type?: string | null;
+  location: string | null;
   match_type?: string;
-  matchType?: string;
-  externalTournamentId?: string | null;
+  team_count: number;
+  start_date: string;
+  end_date: string;
+  created_at?: string;
 }
 
 interface TournamentListProps {
@@ -42,7 +39,7 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
       if (!groundId) return;
       setLoading(true);
       try {
-        const response = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/tournaments/ground/${groundId}`, {
+        const response = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/ground/tournaments/${groundId}`, {
           credentials: 'include',
           method: 'GET'
         });
@@ -53,10 +50,10 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
 
           // Sort Logic: Live -> Upcoming -> Completed
           const sorted = (data as Tournament[]).sort((a, b) => {
-            const aStart = tournamentStart(a.startDate) ?? new Date(NaN);
-            const aEnd = tournamentEnd(a.endDate) ?? new Date(NaN);
-            const bStart = tournamentStart(b.startDate) ?? new Date(NaN);
-            const bEnd = tournamentEnd(b.endDate) ?? new Date(NaN);
+            const aStart = tournamentStart(a.start_date) ?? new Date(NaN);
+            const aEnd = tournamentEnd(a.end_date) ?? new Date(NaN);
+            const bStart = tournamentStart(b.start_date) ?? new Date(NaN);
+            const bEnd = tournamentEnd(b.end_date) ?? new Date(NaN);
 
             const getWeight = (start: Date, end: Date) => {
               if (now >= start && now <= end) return 0; // Live
@@ -68,10 +65,10 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
             const weightB = getWeight(bStart, bEnd);
             if (weightA !== weightB) return weightA - weightB;
             // Live (weight 0): most recently created first (falls back to the
-            // latest start date if the API doesn't send createdAt).
+            // latest start date if the API doesn't send created_at).
             if (weightA === 0) {
-              const aCreated = new Date(a.createdAt ?? a.startDate).getTime() || 0;
-              const bCreated = new Date(b.createdAt ?? b.startDate).getTime() || 0;
+              const aCreated = new Date(a.created_at ?? a.start_date).getTime() || 0;
+              const bCreated = new Date(b.created_at ?? b.start_date).getTime() || 0;
               return bCreated - aCreated;
             }
             // Completed (weight 2): most recently ended first. Live/Upcoming:
@@ -80,7 +77,7 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
               // Most recently ended first; ties broken by most recently created.
               const byEnd = bEnd.getTime() - aEnd.getTime();
               if (byEnd !== 0) return byEnd;
-              return (new Date(b.createdAt ?? b.startDate).getTime() || 0) - (new Date(a.createdAt ?? a.startDate).getTime() || 0);
+              return (new Date(b.created_at ?? b.start_date).getTime() || 0) - (new Date(a.created_at ?? a.start_date).getTime() || 0);
             }
             return aStart.getTime() - bStart.getTime();
           });
@@ -100,9 +97,9 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
   // Search filter
   const filtered = useMemo(() => {
     return tournaments.filter(t =>
-      (matchTypeFilter === 'All' || (String(t.match_type ?? t.matchType ?? '').toUpperCase() === matchTypeFilter)) &&
+      (matchTypeFilter === 'All' || (String(t.match_type ?? '').toUpperCase() === matchTypeFilter)) &&
       (t.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      t.location.toLowerCase().includes(searchQuery.toLowerCase()))
+      (t.location ?? '').toLowerCase().includes(searchQuery.toLowerCase()))
     );
   }, [tournaments, searchQuery, matchTypeFilter]);
 
@@ -157,9 +154,9 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
             <div className="col-span-full py-20 text-center text-slate-400 animate-pulse">Loading tournaments...</div>
           ) : currentItems.length > 0 ? (
             currentItems.map((t) => {
-              const lifecycleStatus = getTournamentLifecycleStatus(t.startDate, t.endDate);
+              const lifecycleStatus = getTournamentLifecycleStatus(t.start_date, t.end_date);
               const isLive = lifecycleStatus === 'LIVE';
-              const progress = getProgress(t.startDate, t.endDate);
+              const progress = getProgress(t.start_date, t.end_date);
 
               return (
                 <Link
@@ -183,7 +180,7 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
                           {lifecycleStatus}
                         </span>
                       </div>
-                      <p className="text-xs font-semibold text-white/90 uppercase tracking-wider">{t.category || 'T20'}</p>
+                      <p className="text-xs font-semibold text-white/90 uppercase tracking-wider">{t.match_type || 'T20'}</p>
                     </div>
                   </div>
 
@@ -196,7 +193,7 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
                       <div className="flex items-center justify-between text-xs text-slate-700">
                         <div className="flex items-center gap-1.5">
                           <UsersIcon />
-                          <span>{t.teamCount || 0} Teams</span>
+                          <span>{t.team_count || 0} Teams</span>
                         </div>
                         <div className="flex items-center gap-1.5">
                           <LocationIcon  />
@@ -206,10 +203,10 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
 
                       <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-2">
                         <CalendarDays className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">{formatTournamentDateRange(t.startDate, t.endDate)}</span>
+                        <span className="truncate">{formatTournamentDateRange(t.start_date, t.end_date)}</span>
                       </div>
                       {/* shown whenever the final has been decided, even if the end date hasn't passed yet */}
-                      {lifecycleStatus !== 'UPCOMING' && <TournamentWinner externalTournamentId={t.externalTournamentId} coreTournamentId={t.id} isSeries={t.tournament_type === 'bilateral_series'} />}
+                      {lifecycleStatus !== 'UPCOMING' && <TournamentWinner tournamentId={t.id} isSeries={t.type === 'bilateral_series'} />}
 
                       <div className="pt-2">
                         <div className="flex items-center justify-between text-[10px] text-slate-700 mb-1">

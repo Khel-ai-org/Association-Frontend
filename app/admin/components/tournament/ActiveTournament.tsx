@@ -13,19 +13,17 @@ import MatchTypeFilter from './MatchTypeFilter';
 import TournamentWinner from './TournamentWinner';
 
 interface Tournament {
-  tournament_type?: string | null;
   id: string;
   name: string;
-  location: string;
-  category: string;
+  type?: string | null;
+  location: string | null;
   match_type?: string;
-  matchType?: string;
-  teamCount: number;
-  startDate: string;
-  endDate: string;
-  createdAt: string;
-  // Scoring service's own tournament id; used to look up the winning team
-  externalTournamentId?: string;
+  team_count: number;
+  start_date: string;
+  end_date: string;
+  status?: string;
+  winner_team_id?: string | null;
+  created_at: string;
 }
 
 export default function ActiveTournaments() {
@@ -45,7 +43,7 @@ export default function ActiveTournaments() {
   const fetchTournaments = useCallback(async () => {
     try {
       const response = await fetch(
-        `${process.env.NEXT_PUBLIC_Backend_URL}/tournaments/my-association`,
+        `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments`,
         { credentials: "include" }
       );
 
@@ -58,10 +56,10 @@ export default function ActiveTournaments() {
       const now = new Date();
 
       const sortedData = data.sort((a, b) => {
-        const aStart = tournamentStart(a.startDate) ?? new Date(NaN);
-        const aEnd = tournamentEnd(a.endDate) ?? new Date(NaN);
-        const bStart = tournamentStart(b.startDate) ?? new Date(NaN);
-        const bEnd = tournamentEnd(b.endDate) ?? new Date(NaN);
+        const aStart = tournamentStart(a.start_date) ?? new Date(NaN);
+        const aEnd = tournamentEnd(a.end_date) ?? new Date(NaN);
+        const bStart = tournamentStart(b.start_date) ?? new Date(NaN);
+        const bEnd = tournamentEnd(b.end_date) ?? new Date(NaN);
 
         const getStatusWeight = (start: Date, end: Date) => {
           if (now >= start && now <= end) return 0;
@@ -75,8 +73,8 @@ export default function ActiveTournaments() {
         if (weightA !== weightB) return weightA - weightB;
         // Live (weight 0): most recently created first.
         if (weightA === 0) {
-          const aCreated = new Date(a.createdAt).getTime() || 0;
-          const bCreated = new Date(b.createdAt).getTime() || 0;
+          const aCreated = new Date(a.created_at).getTime() || 0;
+          const bCreated = new Date(b.created_at).getTime() || 0;
           return bCreated - aCreated;
         }
         // Completed (weight 2): most recently ended first. Live/Upcoming:
@@ -85,7 +83,7 @@ export default function ActiveTournaments() {
           // Most recently ended first; ties broken by most recently created.
           const byEnd = bEnd.getTime() - aEnd.getTime();
           if (byEnd !== 0) return byEnd;
-          return (new Date(b.createdAt).getTime() || 0) - (new Date(a.createdAt).getTime() || 0);
+          return (new Date(b.created_at).getTime() || 0) - (new Date(a.created_at).getTime() || 0);
         }
         return aStart.getTime() - bStart.getTime();
       });
@@ -105,9 +103,8 @@ export default function ActiveTournaments() {
   // Filter Logic
   const filteredTournaments = useMemo(() => {
     return tournaments.filter(t =>
-      (matchTypeFilter === 'All' || (String(t.match_type ?? t.matchType ?? '').toUpperCase() === matchTypeFilter)) &&
-      (t.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      t.location.toLowerCase().includes(searchQuery.toLowerCase()))
+      (matchTypeFilter === 'All' || (String(t.match_type ?? '').toUpperCase() === matchTypeFilter)) &&
+      t.name.toLowerCase().includes(searchQuery.toLowerCase())
     );
   }, [tournaments, searchQuery, matchTypeFilter]);
 
@@ -184,9 +181,9 @@ export default function ActiveTournaments() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         {currentItems.length > 0 ? (
           currentItems.map((t) => {
-            const lifecycleStatus = getTournamentLifecycleStatus(t.startDate, t.endDate);
+            const lifecycleStatus = getTournamentLifecycleStatus(t.start_date, t.end_date);
             const isLive = lifecycleStatus === 'LIVE';
-            const progress = getProgress(t.startDate, t.endDate);
+            const progress = getProgress(t.start_date, t.end_date);
 
             return (
               <Link
@@ -210,7 +207,7 @@ export default function ActiveTournaments() {
                         {lifecycleStatus}
                       </span>
                     </div>
-                    <p className="text-xs font-semibold text-white/90 uppercase tracking-wider">{t.category || 'T20'}</p>
+                    <p className="text-xs font-semibold text-white/90 uppercase tracking-wider">{t.match_type || 'T20'}</p>
                   </div>
                 </div>
                 
@@ -238,20 +235,16 @@ export default function ActiveTournaments() {
                     <div className="flex items-center justify-between text-xs text-slate-700">
                       <div className="flex items-center gap-1.5">
                         <UsersIcon />
-                        <span>{t.teamCount || 0} Teams</span>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <LocationIcon />
-                        <span className="truncate max-w-[80px]">{t.location}</span>
+                        <span>{t.team_count || 0} Teams</span>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-2">
                       <CalendarDays className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">{formatTournamentDateRange(t.startDate, t.endDate)}</span>
+                      <span className="truncate">{formatTournamentDateRange(t.start_date, t.end_date)}</span>
                     </div>
                     {/* shown whenever the final has been decided, even if the tournament's end date hasn't passed yet */}
-                    {lifecycleStatus !== 'UPCOMING' && <TournamentWinner externalTournamentId={t.externalTournamentId} coreTournamentId={t.id} isSeries={t.tournament_type === 'bilateral_series'} onResolved={(has) => setWinnerDeclared((prev) => (!!prev[t.id] === has ? prev : { ...prev, [t.id]: has }))} />}
+                    {lifecycleStatus !== 'UPCOMING' && <TournamentWinner tournamentId={t.id} isSeries={t.type === 'bilateral_series'} onResolved={(has) => setWinnerDeclared((prev) => (!!prev[t.id] === has ? prev : { ...prev, [t.id]: has }))} />}
 
                     <div className="pt-2">
                       <div className="flex items-center justify-between text-[10px]  text-slate-700 mb-1">
@@ -341,13 +334,6 @@ const UsersIcon = () => (
  </svg>
 );
 
-const LocationIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none">
-   <path d="M11.667 7.50023C11.667 8.42071 10.9208 9.1669 10.0003 9.1669C9.07985 9.1669 8.33366 8.42071 8.33366 7.50023C8.33366 6.57976 9.07985 5.83357 10.0003 5.83357C10.9208 5.83357 11.667 6.57976 11.667 7.50023Z" stroke="#808898" strokeWidth="1.3"/>
-   <path d="M15.8337 7.38119C15.8337 9.28483 14.4187 11.6641 12.869 13.2526C11.8496 14.2975 10.7719 15.0002 10.0003 15.0002C9.22877 15.0002 8.15105 14.2975 7.13163 13.2526C5.58196 11.6641 4.16699 9.28483 4.16699 7.38119C4.16699 4.22527 6.77866 1.6669 10.0003 1.6669C13.222 1.6669 15.8337 4.22527 15.8337 7.38119Z" stroke="#808898" strokeWidth="1.3"/>
-   <path d="M12.6285 13.4914C15.4742 13.8464 17.5 14.7611 17.5 15.8336C17.5 17.2143 14.1421 18.3336 10 18.3336C5.85786 18.3336 2.5 17.2143 2.5 15.8336C2.5 14.7611 4.52584 13.8464 7.37151 13.4914" stroke="#808898" strokeWidth="1.3" strokeLinecap="round"/>
- </svg>
-);
 
 
 

@@ -6,6 +6,9 @@ import { Search, PlusSquare, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import StatusModal from '@/app/components/auth/StatusModal';
+import { createLogger } from '@/app/utils/logger';
+
+const log = createLogger('CreateGround');
 
 interface Ground {
   id: string;
@@ -65,6 +68,8 @@ export default function CricketGround({ selectedGroundId }: CricketGroundProps) 
     if (!formData.numberOfPitches || !numberRegex.test(formData.numberOfPitches)) newErrors.numberOfPitches = "Enter a number greater than 0";
     if (!formData.groundCapacity || !numberRegex.test(formData.groundCapacity)) newErrors.groundCapacity = "Enter a number greater than 0";
 
+    if (Object.keys(newErrors).length) log.warn('validation failed', newErrors);
+    else log.debug('validation passed');
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -94,6 +99,7 @@ export default function CricketGround({ selectedGroundId }: CricketGroundProps) 
 
   const handleCreateGround = async (e: React.FormEvent) => {
     e.preventDefault();
+    log.info('submit started', formData);
     if (!validateForm()) return;
     try {
       const response = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/ground`, {
@@ -107,6 +113,11 @@ export default function CricketGround({ selectedGroundId }: CricketGroundProps) 
         }),
       });
 
+      log.info('create ground response', { status: response.status, ok: response.ok });
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => null);
+        log.error('create ground failed', { status: response.status, errorData });
+      }
       if (response.ok) {
         setIsModalOpen(false);
         setFormData({ name: '', location: '', pitchType: '', straightBoundary: '', sideBoundary: '', numberOfPitches: '', groundCapacity: '' });
@@ -114,7 +125,7 @@ export default function CricketGround({ selectedGroundId }: CricketGroundProps) 
         setShowSuccess(true);
       }
     } catch (error) {
-      console.error("Error creating ground:", error);
+      log.error("network/unexpected error while creating ground", error);
     }
   };
 
@@ -352,7 +363,7 @@ aria-label="Close modal"
 <form onSubmit={handleCreateGround} className="space-y-4">
 
 <div>
-                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Ground Name</label>
+                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Ground Name<span className="text-red-500"> *</span></label>
                 <input type="text" placeholder="Enter Ground Name" className={`w-full px-4 py-3 rounded-xl border ${errors.name ? 'border-red-500' : 'border-slate-200'} focus:border-blue-500 outline-none text-sm text-gray-500`} value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} />
                 {errors.name && <p className="text-red-500 text-xs mt-1">{errors.name}</p>}
               </div>
@@ -360,7 +371,7 @@ aria-label="Close modal"
 
 
 <div>
-                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Location</label>
+                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Location<span className="text-red-500"> *</span></label>
                 <input type="text" placeholder="Enter Location of Ground" className={`w-full px-4 py-3 rounded-xl border ${errors.location ? 'border-red-500' : 'border-slate-200'} focus:border-blue-500 outline-none text-sm text-gray-500`} value={formData.location} onChange={(e) => setFormData({...formData, location: e.target.value})} />
                 {errors.location && <p className="text-red-500 text-xs mt-1">{errors.location}</p>}
               </div>
@@ -368,7 +379,7 @@ aria-label="Close modal"
 
 
 <div className="relative w-full">
-  <label className="block text-sm font-semibold text-slate-500 mb-1.5">Pitch Type</label>
+  <label className="block text-sm font-semibold text-slate-500 mb-1.5">Pitch Type<span className="text-red-500"> *</span></label>
   
   {/* The Custom Trigger */}
   <div 
@@ -410,12 +421,12 @@ aria-label="Close modal"
 
 <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[13px] font-semibold text-slate-500 mb-1.5">Straight Boundary (m)</label>
+                  <label className="block text-[13px] font-semibold text-slate-500 mb-1.5">Straight Boundary (m)<span className="text-red-500"> *</span></label>
                   <input type="text" placeholder="e.g. 70" className={`w-full px-4 py-3 rounded-xl border ${errors.straightBoundary ? 'border-red-500' : 'border-slate-200'} focus:border-blue-500 outline-none text-sm text-gray-500`} value={formData.straightBoundary} onChange={(e) => setFormData({...formData, straightBoundary: digitsOnly(e.target.value)})} />
                   {errors.straightBoundary && <p className="text-red-500 text-xs mt-1">{errors.straightBoundary}</p>}
                 </div>
                 <div>
-                  <label className="block text-[13px] font-semibold text-slate-500 mb-1.5">Side Boundary (m)</label>
+                  <label className="block text-[13px] font-semibold text-slate-500 mb-1.5">Side Boundary (m)<span className="text-red-500"> *</span></label>
                   <input type="text" placeholder="e.g. 65" className={`w-full px-4 py-3 rounded-xl border ${errors.sideBoundary ? 'border-red-500' : 'border-slate-200'} focus:border-blue-500 outline-none text-sm text-gray-500`} value={formData.sideBoundary} onChange={(e) => setFormData({...formData, sideBoundary: digitsOnly(e.target.value)})} />
                   {errors.sideBoundary && <p className="text-red-500 text-xs mt-1">{errors.sideBoundary}</p>}
                 </div>
@@ -423,12 +434,12 @@ aria-label="Close modal"
 
               <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[13px] font-semibold text-slate-500 mb-1.5">Number of Pitches</label>
+                  <label className="block text-[13px] font-semibold text-slate-500 mb-1.5">Number of Pitches<span className="text-red-500"> *</span></label>
                   <input type="text" inputMode="numeric" placeholder="e.g. 3" className={`w-full px-4 py-3 rounded-xl border ${errors.numberOfPitches ? 'border-red-500' : 'border-slate-200'} focus:border-blue-500 outline-none text-sm text-gray-500`} value={formData.numberOfPitches} onChange={(e) => setFormData({...formData, numberOfPitches: digitsOnly(e.target.value)})} />
                   {errors.numberOfPitches && <p className="text-red-500 text-xs mt-1">{errors.numberOfPitches}</p>}
                 </div>
                 <div>
-                  <label className="block text-[13px] font-semibold text-slate-500 mb-1.5">Ground Capacity</label>
+                  <label className="block text-[13px] font-semibold text-slate-500 mb-1.5">Ground Capacity<span className="text-red-500"> *</span></label>
                   <input type="text" inputMode="numeric" placeholder="e.g. 5000" className={`w-full px-4 py-3 rounded-xl border ${errors.groundCapacity ? 'border-red-500' : 'border-slate-200'} focus:border-blue-500 outline-none text-sm text-gray-500`} value={formData.groundCapacity} onChange={(e) => setFormData({...formData, groundCapacity: digitsOnly(e.target.value)})} />
                   {errors.groundCapacity && <p className="text-red-500 text-xs mt-1">{errors.groundCapacity}</p>}
                 </div>

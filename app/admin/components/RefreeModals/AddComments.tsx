@@ -32,7 +32,7 @@ const matchDetails = Array.isArray(matchData) ? matchData[0] : matchData;
     setError("");
 
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/matches/${matchId}/balls/${ballId}/mr-judgement`, {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/matches/${matchId}/balls/${ballId}/mr-judgement`, { credentials: 'include',
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -150,7 +150,7 @@ export const MrJudgementModal: React.FC<MrJudgementModalProps> = ({
     setError("");
 
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/matches/${matchId}/balls/${ballId}/mr-judgement`, {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/matches/${matchId}/balls/${ballId}/mr-judgement`, { credentials: 'include',
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",

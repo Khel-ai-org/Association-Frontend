@@ -153,8 +153,8 @@ const toggleFullscreen = () => {
     setBallDetailsStatus("loading");
     try {
       const res = await fetch(
-        `${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/matches/${matchId}/ball-details/${ballId}`,
-        {
+        `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/matches/${matchId}/ball-details/${ballId}`,
+        { credentials: 'include',
           headers: { "ngrok-skip-browser-warning": "true" },
         }
       );
@@ -314,8 +314,8 @@ const cameraKeyBySrc: Record<string, string> = useMemo(() => {
 const saveNotes = async (camera: string, notes: { text: string; x: number; y: number }[]) => {
   if (!notesVideoRowId) throw new Error("No video record to attach notes to");
   const res = await fetch(
-    `${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/matches/${matchId}/ball-videos/${notesVideoRowId}/notes/${camera}`,
-    {
+    `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/matches/${matchId}/ball-videos/${notesVideoRowId}/notes/${camera}`,
+    { credentials: 'include',
       method: "PUT",
       headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "true" },
       body: JSON.stringify({ notes }),
@@ -400,8 +400,7 @@ useEffect(() => {
 
     try {
       const res = await fetch(
-        `${process.env.NEXT_PUBLIC_Analytics_Backend_URL}/api/webhook/results/${currentFile.analyzed_id}`
-      );
+        `${process.env.NEXT_PUBLIC_Analytics_Backend_URL}/api/webhook/results/${currentFile.analyzed_id}`);
 
       if (!res.ok) {
         throw new Error("Failed to fetch biomechanics");
@@ -531,8 +530,7 @@ const pollAnalysisStatus = async (
   const pollInterval = setInterval(async () => {
     try {
       const res = await fetch(
-        `${process.env.NEXT_PUBLIC_Analytics_Backend_URL}/api/webhook/status/${analyzedId}`
-      );
+        `${process.env.NEXT_PUBLIC_Analytics_Backend_URL}/api/webhook/status/${analyzedId}`);
 
       const data = await res.json();
       console.log("Polling Status Response:", data);
@@ -1781,7 +1779,7 @@ export default BallAnalyticsPage;
 //       if (!matchId) return;
 //       setLoading(true);
 //       try {
-//         const mRes = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/matches/${matchId}`, { credentials: 'include' });
+//         const mRes = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/matches/${matchId}`);
 //         if (mRes.ok) setMatchData(await mRes.json());
 
 //         const sRes = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/matches/${matchId}/sync-view?withDownloadUrls=true`, { credentials: 'include' });

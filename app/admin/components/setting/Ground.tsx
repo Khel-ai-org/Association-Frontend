@@ -13,6 +13,9 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
+import { createLogger } from '@/app/utils/logger';
+
+const log = createLogger('EditGround');
 
 interface Ground {
   id: string;
@@ -83,6 +86,8 @@ const EditGroundModal = ({
     if (!formData.groundCapacity || !numberRegex.test(String(formData.groundCapacity)))
       newErrors.groundCapacity = "Enter a number greater than 0";
 
+    if (Object.keys(newErrors).length) log.warn('validation failed', newErrors);
+    else log.debug('validation passed');
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -116,6 +121,7 @@ const EditGroundModal = ({
   }, [groundId]);
 
   const handleUpdate = async () => {
+    log.info('update started', { groundId, ...formData });
     if (!validateForm()) return; // Run validation before saving
 
     setSaving(true);
@@ -138,12 +144,16 @@ const EditGroundModal = ({
           credentials: "include",
         },
       );
+      log.info('update ground response', { status: res.status, ok: res.ok });
       if (res.ok) {
         onRefresh();
         onClose();
+      } else {
+        const errorData = await res.json().catch(() => null);
+        log.error('update ground failed', { status: res.status, errorData });
       }
     } catch (err) {
-      console.error(err);
+      log.error('network/unexpected error while updating ground', err);
     } finally {
       setSaving(false);
     }
@@ -183,7 +193,7 @@ const EditGroundModal = ({
           <div className="space-y-4">
             {/* Ground Name */}
             <div>
-              <label className="text-xs font-semibold text-gray-500 ml-1">Ground Name</label>
+              <label className="text-xs font-semibold text-gray-500 ml-1">Ground Name<span className="text-red-500"> *</span></label>
               <input
                 className={`w-full text-gray-800 border ${errors.groundName ? 'border-red-500' : 'border-gray-100'} bg-gray-50 rounded-xl p-3 text-sm mt-1 outline-none focus:border-black`}
                 value={formData.groundName}
@@ -194,7 +204,7 @@ const EditGroundModal = ({
 
             {/* Location */}
             <div>
-              <label className="text-xs font-semibold text-gray-500 ml-1">Location</label>
+              <label className="text-xs font-semibold text-gray-500 ml-1">Location<span className="text-red-500"> *</span></label>
               <input
                 className={`w-full text-gray-800 border ${errors.location ? 'border-red-500' : 'border-gray-100'} bg-gray-50 rounded-xl p-3 text-sm mt-1 outline-none focus:border-black`}
                 value={formData.location}
@@ -205,7 +215,7 @@ const EditGroundModal = ({
 
             {/* Pitch Type */}
             <div className="relative w-full">
-              <label className="block text-xs font-semibold text-gray-500 ml-1 mb-1">Pitch Type</label>
+              <label className="block text-xs font-semibold text-gray-500 ml-1 mb-1">Pitch Type<span className="text-red-500"> *</span></label>
               <div 
                 onClick={() => setIsDropdownOpen(!isDropdownOpen)}
                 className={`w-full px-4 py-3 rounded-xl border ${errors.pitchType ? 'border-red-500' : 'border-gray-100'} bg-gray-50 text-sm text-gray-800 cursor-pointer flex justify-between items-center outline-none transition-all`}
@@ -236,7 +246,7 @@ const EditGroundModal = ({
             {/* Boundaries */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="text-xs font-semibold text-gray-500 ml-1">Ground Boundary (Straight)</label>
+                <label className="text-xs font-semibold text-gray-500 ml-1">Ground Boundary (Straight)<span className="text-red-500"> *</span></label>
                 <input
                   className={`w-full text-gray-800 border ${errors.straightBoundary ? 'border-red-500' : 'border-gray-100'} bg-gray-50 rounded-xl p-3 text-sm mt-1 outline-none focus:border-black`}
                   value={formData.straightBoundary}
@@ -245,7 +255,7 @@ const EditGroundModal = ({
                 {errors.straightBoundary && <p className="text-red-500 text-xs mt-1">{errors.straightBoundary}</p>}
               </div>
               <div>
-                <label className="text-xs font-semibold text-gray-500 ml-1">Ground Boundary (Side)</label>
+                <label className="text-xs font-semibold text-gray-500 ml-1">Ground Boundary (Side)<span className="text-red-500"> *</span></label>
                 <input
                   className={`w-full text-gray-800 border ${errors.sideBoundary ? 'border-red-500' : 'border-gray-100'} bg-gray-50 rounded-xl p-3 text-sm mt-1 outline-none focus:border-black`}
                   value={formData.sideBoundary}
@@ -258,7 +268,7 @@ const EditGroundModal = ({
             {/* Pitches & Capacity */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="text-xs font-semibold text-gray-500 ml-1">Number of Pitches</label>
+                <label className="text-xs font-semibold text-gray-500 ml-1">Number of Pitches<span className="text-red-500"> *</span></label>
                 <input
                   inputMode="numeric"
                   className={`w-full text-gray-800 border ${errors.numberOfPitches ? 'border-red-500' : 'border-gray-100'} bg-gray-50 rounded-xl p-3 text-sm mt-1 outline-none focus:border-black`}
@@ -268,7 +278,7 @@ const EditGroundModal = ({
                 {errors.numberOfPitches && <p className="text-red-500 text-xs mt-1">{errors.numberOfPitches}</p>}
               </div>
               <div>
-                <label className="text-xs font-semibold text-gray-500 ml-1">Ground Capacity</label>
+                <label className="text-xs font-semibold text-gray-500 ml-1">Ground Capacity<span className="text-red-500"> *</span></label>
                 <input
                   inputMode="numeric"
                   className={`w-full text-gray-800 border ${errors.groundCapacity ? 'border-red-500' : 'border-gray-100'} bg-gray-50 rounded-xl p-3 text-sm mt-1 outline-none focus:border-black`}

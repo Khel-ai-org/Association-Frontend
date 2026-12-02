@@ -6,7 +6,7 @@ import { ArrowLeft } from "lucide-react";
 import { useGoBackSteps } from "../../hooks/useGoBack";
 import { BallTrajectoryPlayer, BallTrajectory } from "@/app/admin/components/trajectory/BallTrajectoryPlayer";
 
-const SCORING_API_BASE = process.env.NEXT_PUBLIC_SCORING_API_URL || "http://localhost:5500";
+const SCORING_API_BASE = process.env.NEXT_PUBLIC_Backend_URL || "http://localhost:5500";
 
 // The front camera clip the ops team marked, with its trajectory drawn over it.
 const BallTrajectoryPage = () => {
@@ -33,7 +33,7 @@ const BallTrajectoryPage = () => {
     }
     const load = async () => {
       try {
-        const res = await fetch(`${SCORING_API_BASE}/api/v1/balls/${ballId}/trajectory`, {
+        const res = await fetch(`${SCORING_API_BASE}/api/v1/balls/${ballId}/trajectory`, { credentials: 'include',
           headers: { "ngrok-skip-browser-warning": "true" },
         });
         if (res.status === 404) throw new Error("This ball hasn't been marked by the ops team yet.");
