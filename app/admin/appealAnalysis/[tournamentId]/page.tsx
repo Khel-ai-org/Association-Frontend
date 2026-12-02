@@ -801,8 +801,9 @@ export default function AppealAnalysisPage() {
         <div className="flex md:justify-end gap-3">
           <button
             onClick={handleExport}
-            disabled={exporting || !tournamentId}
-            className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-sm font-semibold flex items-center gap-2 transition-all shadow-xs cursor-pointer disabled:opacity-50"
+            disabled={exporting || !tournamentId || loading || appeals.length === 0}
+            title={!loading && appeals.length === 0 ? 'No appeals to export' : undefined}
+            className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-sm font-semibold flex items-center gap-2 transition-all shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {exporting ? (
               <>

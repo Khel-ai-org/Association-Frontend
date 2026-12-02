@@ -1,9 +1,12 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Trophy, ChevronDown } from 'lucide-react';
 import { Team, Ground } from '../../types/tournament';
 import StatusModal from '@/app/components/auth/StatusModal';
+import { createLogger } from '@/app/utils/logger';
+
+const log = createLogger('GenerateFixture');
 
 interface GenerateFixtureModalProps {
   isOpen: boolean;
@@ -13,7 +16,6 @@ interface GenerateFixtureModalProps {
   tournamentId: string;
   teams: Team[];
   grounds: Ground[];
-  isGroupMode: boolean;
   // Bilateral series: pick the 2 teams + number of matches; no groups/playoffs.
   isBilateral?: boolean;
   startDate?: string;
@@ -28,7 +30,6 @@ export default function GenerateFixtureModal({
   tournamentId,
   teams,
   grounds,
-  isGroupMode,
   isBilateral = false,
   startDate,
   onGenerated,
@@ -37,6 +38,9 @@ export default function GenerateFixtureModal({
   const [seriesTeams, setSeriesTeams] = useState<[string, string]>(['', '']);
   const [openSeriesSlot, setOpenSeriesSlot] = useState<0 | 1 | null>(null);
   const [numberOfMatches, setNumberOfMatches] = useState('');
+  // Chosen by the user inside the modal — empty until picked, then the matching fields appear.
+  const [format, setFormat] = useState<'group' | 'league' | ''>('');
+  const isGroupMode = format === 'group';
   const [groupCount, setGroupCount] = useState(2);
   // Raw text so the field can be edited freely; clamped to 2-10 on blur.
   const [groupCountInput, setGroupCountInput] = useState('2');
@@ -54,6 +58,21 @@ export default function GenerateFixtureModal({
     [groupCount]
   );
 
+  // Group counts must divide the team count evenly (equal-sized groups), 2-10,
+  // with at least 2 teams per group.
+  const validGroupCounts = useMemo(() => {
+    const n = teams.length;
+    return Array.from({ length: 9 }, (_, i) => i + 2).filter((g) => n % g === 0 && g <= n / 2);
+  }, [teams.length]);
+
+  // Snap to the nearest valid group count when the current one doesn't divide the team count.
+  useEffect(() => {
+    if (!isGroupMode || validGroupCounts.length === 0 || validGroupCounts.includes(groupCount)) return;
+    const nearest = validGroupCounts.reduce((a, b) => (Math.abs(b - groupCount) < Math.abs(a - groupCount) ? b : a));
+    setGroupCount(nearest);
+    setGroupCountInput(String(nearest));
+  }, [isGroupMode, validGroupCounts, groupCount]);
+
   useEffect(() => {
     // Keep only the buckets that still exist when groupCount shrinks/grows
     setGroupAssignments((prev) => {
@@ -64,6 +83,26 @@ export default function GenerateFixtureModal({
       return next;
     });
   }, [groupNames]);
+
+  // Once every earlier group has at least one team, fill the last group with all the teams left
+  // over (one time, when that becomes true). It stays editable — teams can still be added/removed.
+  const wasFilled = useRef(false);
+  useEffect(() => {
+    if (!isGroupMode || groupNames.length < 2) {
+      wasFilled.current = false;
+      return;
+    }
+    const last = groupNames[groupNames.length - 1];
+    const filled = groupNames.slice(0, -1).every((g) => (groupAssignments[g] || []).length > 0);
+    if (filled && !wasFilled.current) {
+      const used = new Set(Object.values(groupAssignments).flat());
+      const leftover = teams.filter((t) => !used.has(t.id)).map((t) => t.id);
+      if (leftover.length > 0) {
+        setGroupAssignments((prev) => ({ ...prev, [last]: [...(prev[last] || []), ...leftover] }));
+      }
+    }
+    wasFilled.current = filled;
+  }, [isGroupMode, groupNames, groupAssignments, teams]);
 
   // Bilateral series: the two teams are the series' teams, so pick them automatically.
   // Only fills slots that are still empty or no longer exist, so a manual change is kept.
@@ -94,9 +133,13 @@ export default function GenerateFixtureModal({
 
   const resetAndClose = () => {
     setError('');
+    setFormat('');
     onClose();
   };
 
+  const lastGroup = groupNames[groupNames.length - 1];
+  // Teams placed in the groups before the last one.
+  const earlierTeamIds = new Set(groupNames.slice(0, -1).flatMap((g) => groupAssignments[g] || []));
   const assignedTeamIds = new Set(Object.values(groupAssignments).flat());
 
   // Upper bound for teams that can qualify for the playoffs: all the teams. In group mode the
@@ -106,10 +149,16 @@ export default function GenerateFixtureModal({
   // 0 = nothing chosen yet (or the earlier choice no longer fits, e.g. after groups changed).
   const chosenQualify = Number(playoffTeams);
   // Any number from 1 up to the team count (league) or the smallest group's size (group mode).
-  const qualifyOptions = Array.from({ length: teams.length > 0 ? maxQualify : 0 }, (_, i) => i + 1);
+  // League: at least 2 teams must qualify (1 isn't a playoff). Group mode keeps 1 (per group).
+  const minQualify = isGroupMode ? 1 : 2;
+  const qualifyOptions = Array.from(
+    { length: teams.length > 0 ? Math.max(0, maxQualify - minQualify + 1) : 0 },
+    (_, i) => i + minQualify
+  );
   const qualifyValue = qualifyOptions.includes(chosenQualify) ? chosenQualify : 0;
-  // At most half the teams (rounded for odd counts), and always within 2-10.
-  const maxGroups = Math.max(2, Math.min(10, Math.round(teams.length / 2)));
+  const groupHint = validGroupCounts.length
+    ? `Allowed: ${validGroupCounts.join(', ')} (must divide ${teams.length} teams evenly)`
+    : `${teams.length} teams can't be split into equal groups`;
 
   const renderQualifyDropdown = (suffix: string, openUp: boolean) => (
     <div className="relative">
@@ -125,7 +174,7 @@ export default function GenerateFixtureModal({
       {qualifyDropdownOpen && (
         <>
           <div className="fixed inset-0 z-10" onClick={() => setQualifyDropdownOpen(false)} />
-          <div className={`absolute left-0 w-full ${openUp ? 'bottom-full mb-1' : 'mt-1'} bg-white border border-slate-200 rounded-xl shadow-lg z-20 max-h-48 overflow-y-auto`}>
+          <div className={`absolute left-0 w-full ${openUp ? 'bottom-full mb-1' : 'mt-1'} bg-white border border-slate-200 rounded-xl shadow-lg z-20 max-h-48 overflow-y-auto overscroll-contain`}>
             {qualifyOptions.length === 0 && (
               <div className="px-4 py-2.5 text-sm text-gray-400">Not enough teams{suffix ? ' in a group' : ''}</div>
             )}
@@ -147,14 +196,26 @@ export default function GenerateFixtureModal({
     </div>
   );
 
+  // Earlier groups can also take teams currently sitting in the last group (they move over);
+  // the last group can only take teams that aren't in any group.
   const availableForGroup = (group: string) =>
-    teams.filter((t) => !assignedTeamIds.has(t.id) || groupAssignments[group]?.includes(t.id));
+    teams.filter((t) =>
+      group === lastGroup
+        ? !assignedTeamIds.has(t.id) || groupAssignments[group]?.includes(t.id)
+        : !earlierTeamIds.has(t.id) || groupAssignments[group]?.includes(t.id)
+    );
 
   const toggleTeamInGroup = (group: string, teamId: string) => {
     setGroupAssignments((prev) => {
       const current = prev[group] || [];
-      const next = current.includes(teamId) ? current.filter((id) => id !== teamId) : [...current, teamId];
-      return { ...prev, [group]: next };
+      const adding = !current.includes(teamId);
+      const next = adding ? [...current, teamId] : current.filter((id) => id !== teamId);
+      const updated = { ...prev, [group]: next };
+      // A team moved into an earlier group leaves the last group.
+      if (adding && group !== lastGroup) {
+        updated[lastGroup] = (prev[lastGroup] || []).filter((id) => id !== teamId);
+      }
+      return updated;
     });
   };
 
@@ -164,7 +225,7 @@ export default function GenerateFixtureModal({
     const options = teams.filter((t) => t.id !== otherId);
     return (
       <div className="relative">
-        <label className="block text-sm font-semibold text-slate-500 mb-1.5">Team {slot + 1}</label>
+        <label className="block text-sm font-semibold text-slate-500 mb-1.5">Team {slot + 1}<span className="text-red-500"> *</span></label>
         <div
           onClick={() => setOpenSeriesSlot((s) => (s === slot ? null : slot))}
           className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white text-sm cursor-pointer flex justify-between items-center outline-none transition-all"
@@ -177,7 +238,7 @@ export default function GenerateFixtureModal({
         {openSeriesSlot === slot && (
           <>
             <div className="fixed inset-0 z-10" onClick={() => setOpenSeriesSlot(null)} />
-            <div className="absolute left-0 w-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg z-20 max-h-48 overflow-y-auto">
+            <div className="absolute left-0 w-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg z-20 max-h-48 overflow-y-auto overscroll-contain">
               {options.length === 0 && <div className="px-4 py-2.5 text-sm text-gray-400">No teams available</div>}
               {options.map((t) => (
                 <div
@@ -199,6 +260,7 @@ export default function GenerateFixtureModal({
   };
 
   const postFixtures = async (body: Record<string, unknown>) => {
+    log.info('POST fixtures', { tournamentId, body });
     setSubmitting(true);
     setError('');
     try {
@@ -212,16 +274,18 @@ export default function GenerateFixtureModal({
         }
       );
 
+      log.info('fixtures response', { status: response.status, ok: response.ok });
       if (response.ok) {
         onGenerated();
         resetAndClose();
         setShowSuccess(true);
       } else {
         const errorData = await response.json().catch(() => null);
+        log.error('fixture generation failed', { status: response.status, errorData });
         setError(errorData?.message || 'Failed to generate fixtures');
       }
     } catch (err) {
-      console.error('Error generating fixtures:', err);
+      log.error('network/unexpected error while generating fixtures', err);
       setError('Network error. Failed to generate fixtures');
     } finally {
       setSubmitting(false);
@@ -229,11 +293,14 @@ export default function GenerateFixtureModal({
   };
 
   const handleSubmit = async () => {
+    log.info('submit started', { format, isBilateral, teamCount: teams.length, groupCount: groupCountInput, playoffTeams });
     if (teams.length === 0) {
+      log.warn('validation failed', { reason: 'Add teams before generating fixtures.' });
       setError('Add teams before generating fixtures.');
       return;
     }
     if (!tournamentId) {
+      log.warn('validation failed', { reason: 'This tournament is missing its scoring-service id — cannot generate fixtures yet.' });
       setError('This tournament is missing its scoring-service id — cannot generate fixtures yet.');
       return;
     }
@@ -241,11 +308,13 @@ export default function GenerateFixtureModal({
     if (isBilateral) {
       const [teamA, teamB] = seriesTeams;
       if (!teamA || !teamB) {
+        log.warn('validation failed', { reason: 'Select both teams for the series.' });
         setError('Select both teams for the series.');
         return;
       }
       const matches = Number(numberOfMatches);
       if (!Number.isInteger(matches) || matches < 1) {
+        log.warn('validation failed', { reason: 'Enter the number of matches (at least 1).' });
         setError('Enter the number of matches (at least 1).');
         return;
       }
@@ -258,22 +327,27 @@ export default function GenerateFixtureModal({
       return;
     }
 
-    if (isGroupMode && (Number(groupCountInput) < 2 || Number(groupCountInput) > 10)) {
-      setError('Number of groups must be between 2 and 10.');
+    if (!format) {
+      log.warn('validation failed', { reason: 'Select Group or League tournament.' });
+      setError('Select Group or League tournament.');
       return;
     }
-    if (isGroupMode && Number(groupCountInput) > maxGroups) {
-      setError(`Number of groups can't be more than ${maxGroups} for ${teams.length} teams.`);
+
+    if (isGroupMode && !validGroupCounts.includes(Number(groupCountInput))) {
+      log.warn('validation failed', { reason: groupHint + '.' });
+      setError(groupHint + '.');
       return;
     }
 
     const team_ids = isGroupMode ? Array.from(assignedTeamIds) : teams.map((t) => t.id);
     if (isGroupMode && team_ids.length === 0) {
+      log.warn('validation failed', { reason: 'Assign at least one team to a group.' });
       setError('Assign at least one team to a group.');
       return;
     }
 
     if (!qualifyValue) {
+      log.warn('validation failed', { reason: 'Select how many teams qualify for the playoffs.' });
       setError('Select how many teams qualify for the playoffs.');
       return;
     }
@@ -324,7 +398,7 @@ export default function GenerateFixtureModal({
                   {renderSeriesTeamPicker(1)}
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold text-slate-500 mb-1.5">No. of Matches</label>
+                  <label className="block text-sm font-semibold text-slate-500 mb-1.5">No. of Matches<span className="text-red-500"> *</span></label>
                   <input
                     type="text"
                     inputMode="numeric"
@@ -339,6 +413,30 @@ export default function GenerateFixtureModal({
             )}
 
             {!isBilateral && (
+              <div>
+                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Tournament Format<span className="text-red-500"> *</span></label>
+                <div className="flex bg-white rounded-xl border border-slate-200 p-1">
+                  {([['group', 'Group Tournament'], ['league', 'League Tournament']] as const).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => {
+                        setFormat(value);
+                        setError('');
+                        setPlayoffTeams('');
+                      }}
+                      className={`flex-1 px-3 py-2 text-sm font-semibold rounded-lg transition-all ${
+                        format === value ? 'bg-[#0F1117] text-white' : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {!isBilateral && format && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-semibold text-slate-500 mb-1.5">No. of Total Teams</label>
@@ -352,7 +450,7 @@ export default function GenerateFixtureModal({
 
               {isGroupMode ? (
                 <div>
-                  <label className="block text-sm font-semibold text-slate-500 mb-1.5">No. of Groups</label>
+                  <label className="block text-sm font-semibold text-slate-500 mb-1.5">No. of Groups<span className="text-red-500"> *</span></label>
                   <input
                     type="text"
                     inputMode="numeric"
@@ -362,26 +460,24 @@ export default function GenerateFixtureModal({
                       const digits = e.target.value.replace(/\D/g, '').slice(0, 2);
                       setGroupCountInput(digits);
                       const n = Number(digits);
-                      if (n >= 2 && n <= Math.min(10, maxGroups)) setGroupCount(n);
+                      if (validGroupCounts.includes(n)) setGroupCount(n);
                     }}
                     onBlur={() => {
-                      const n = Math.max(2, Math.min(Math.max(2, maxGroups), Number(groupCountInput) || 2));
-                      setGroupCount(n);
-                      setGroupCountInput(String(n));
+                      // Revert to the last valid count if the typed one doesn't divide the team count.
+                      setGroupCountInput(String(groupCount));
                     }}
                     className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-blue-500 outline-none text-sm text-gray-700"
                   />
-                  {groupCountInput !== '' && Number(groupCountInput) < 2 && (
-                    <p className="text-red-500 text-xs mt-1">Minimum 2 groups required</p>
-                  )}
-                  {Number(groupCountInput) > maxGroups && (
-                    <p className="text-red-500 text-xs mt-1">Maximum {maxGroups} groups for {teams.length} teams</p>
+                  {groupCountInput !== '' && !validGroupCounts.includes(Number(groupCountInput)) ? (
+                    <p className="text-red-500 text-xs mt-1">{groupHint}</p>
+                  ) : (
+                    <p className="text-slate-400 text-xs mt-1">{groupHint}</p>
                   )}
                 </div>
               ) : (
                 <div>
-                  <label className="block text-sm font-semibold text-slate-500 mb-1.5">Teams Qualifying for Playoffs</label>
-                  {renderQualifyDropdown('', false)}
+                  <label className="block text-sm font-semibold text-slate-500 mb-1.5">Teams Qualifying for Playoffs<span className="text-red-500"> *</span></label>
+                  {renderQualifyDropdown('', true)}
                 </div>
               )}
             </div>
@@ -389,7 +485,7 @@ export default function GenerateFixtureModal({
 
             {!isBilateral && isGroupMode && (
               <div>
-                <label className="block text-sm font-semibold text-slate-500 mb-2">Select Teams in Each Group</label>
+                <label className="block text-sm font-semibold text-slate-500 mb-2">Select Teams in Each Group<span className="text-red-500"> *</span></label>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {groupNames.map((group) => (
                     <div key={group} className="border border-slate-200 rounded-xl p-3">
@@ -420,7 +516,7 @@ export default function GenerateFixtureModal({
                           <ChevronDown className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform ${openGroupDropdown === group ? 'rotate-180' : ''}`} />
                         </button>
                         {openGroupDropdown === group && (
-                          <div className="absolute left-0 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg z-20 max-h-40 overflow-y-auto">
+                          <div className="absolute left-0 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg z-20 max-h-40 overflow-y-auto overscroll-contain">
                             {availableForGroup(group).filter((t) => !(groupAssignments[group] || []).includes(t.id)).length === 0 ? (
                               <div className="px-3 py-2 text-xs text-slate-400">No teams available</div>
                             ) : (
@@ -450,7 +546,7 @@ export default function GenerateFixtureModal({
 
             {!isBilateral && isGroupMode && (
               <div>
-                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Teams Qualifying for Playoffs</label>
+                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Teams Qualifying for Playoffs<span className="text-red-500"> *</span></label>
                 {renderQualifyDropdown(' each Group', true)}
               </div>
             )}

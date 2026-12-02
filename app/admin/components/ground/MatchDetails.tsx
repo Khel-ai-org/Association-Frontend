@@ -1693,14 +1693,16 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
                 <div className="flex gap-2 mb-6">
                   <button 
                     onClick={() => setIsAddCommentOpen(true)}
-                    className="flex-1 py-3 px-3 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-50 flex flex-col items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer"
+                    disabled={!selectedBallData?.id}
+                    className="flex-1 py-3 px-3 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-50 flex flex-col items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                   >
                     <MessageSquare className="w-5 h-5 text-slate-600" />
                     Add Comment
                   </button>
                   <button 
                     onClick={() => setIsMrJudgementOpen(true)}
-                    className="flex-1 py-3 px-3 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-50 flex flex-col items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer"
+                    disabled={!selectedBallData?.id}
+                    className="flex-1 py-3 px-3 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-50 flex flex-col items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                   >
                     <ShieldAlert className="w-5 h-5 text-slate-600" />
                     MR Judgement

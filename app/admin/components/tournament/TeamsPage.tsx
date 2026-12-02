@@ -62,7 +62,6 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
   const [loadingTeams, setLoadingTeams] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const [isGroupMode, setIsGroupMode] = useState(true);
   const isBilateral = tournament?.type === 'bilateral_series';
   const [isAddTeamsOpen, setIsAddTeamsOpen] = useState(false);
   const [isGenerateFixtureOpen, setIsGenerateFixtureOpen] = useState(false);
@@ -282,33 +281,14 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
           </div>
         </div>
 
-        <div className="flex w-full sm:w-auto bg-white rounded-xl border border-slate-200 p-1">
-          {/* A bilateral series has no groups or league — it's the only option. */}
-          {isBilateral ? (
-          <span className="flex-1 sm:flex-none px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg whitespace-nowrap bg-[#0F1117] text-white text-center">
-            Bilateral Series
-          </span>
-          ) : (
-          <>
-          <button
-            onClick={() => setIsGroupMode(true)}
-            className={`flex-1 sm:flex-none px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg whitespace-nowrap transition-all ${
-              isGroupMode ? 'bg-[#0F1117] text-white' : 'text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            Group Tournament
-          </button>
-          <button
-            onClick={() => setIsGroupMode(false)}
-            className={`flex-1 sm:flex-none px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg whitespace-nowrap transition-all ${
-              !isGroupMode ? 'bg-[#0F1117] text-white' : 'text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            League Tournament
-          </button>
-          </>
-          )}
-        </div>
+        {/* Group vs league is chosen inside the Generate Fixture modal. */}
+        {isBilateral && (
+          <div className="flex w-full sm:w-auto bg-white rounded-xl border border-slate-200 p-1">
+            <span className="flex-1 sm:flex-none px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg whitespace-nowrap bg-[#0F1117] text-white text-center">
+              Bilateral Series
+            </span>
+          </div>
+        )}
       </div>
 
       {tournament && (
@@ -642,7 +622,6 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
         tournamentId={tournamentId}
         teams={teams}
         grounds={tournament?.grounds || []}
-        isGroupMode={isGroupMode}
         isBilateral={isBilateral}
         startDate={tournament?.start_date}
         onGenerated={() => {

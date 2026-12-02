@@ -8,6 +8,9 @@ import 'react-phone-number-input/style.css'
 import CountrySelect from '../setting/CountrySelect'
 
 type ActiveModal = "season" | "guest" | "transfer" | "register" | "edit" | null;
+import { createLogger } from '@/app/utils/logger';
+
+const log = createLogger('Players');
 
 interface Player {
   id: string;
@@ -398,7 +401,11 @@ const ActivePlayers = () => {
   };
 
   const handleSeasonRenewalSubmit = async () => {
-    if (!selectedPlayer || !selectedSeason) return;
+    log.info('renewal submit started', { playerId: selectedPlayer?.id, seasonId: selectedSeason });
+    if (!selectedPlayer || !selectedSeason) {
+      log.warn('renewal blocked: missing required selection', { playerId: selectedPlayer?.id, seasonId: selectedSeason });
+      return;
+    }
     try {
       setLoading(true);
       const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/kca/register/renewal`, {
@@ -412,20 +419,29 @@ const ActivePlayers = () => {
           seasonId: selectedSeason,
         }),
       });
+      log.info('renewal response', { status: res.status, ok: res.ok });
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => null);
+        log.error('renewal failed', { status: res.status, errorData });
+      }
       if (res.ok) {
         closeModal();
         refreshAfterAction();
         setSuccessInfo({ title: 'Season Renewed', message: "Player's Season Has been Renewed Successfully" });
       }
     } catch (error) {
-      console.error("Renewal failed", error);
+      log.error('renewal network/unexpected error', error);
     } finally {
       setLoading(false);
     }
   };
 
   const handleGuestPlayerSubmit = async () => {
-    if (!selectedPlayer || !selectedSeason || !selectedClub || !guestDistrict) return;
+    log.info('guest registration submit started', { playerId: selectedPlayer?.id, seasonId: selectedSeason, clubId: selectedClub, districtId: guestDistrict });
+    if (!selectedPlayer || !selectedSeason || !selectedClub || !guestDistrict) {
+      log.warn('guest registration blocked: missing required selection', { playerId: selectedPlayer?.id, seasonId: selectedSeason, clubId: selectedClub, districtId: guestDistrict });
+      return;
+    }
     try {
       setLoading(true);
       const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/kca/register/guest`, {
@@ -441,20 +457,29 @@ const ActivePlayers = () => {
           seasonId: selectedSeason,
         }),
       });
+      log.info('guest registration response', { status: res.status, ok: res.ok });
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => null);
+        log.error('guest registration failed', { status: res.status, errorData });
+      }
       if (res.ok) {
         closeModal();
         refreshAfterAction();
         setSuccessInfo({ title: 'Guest Player Added', message: 'Player Has been Registered as a Guest Player' });
       }
     } catch (error) {
-      console.error("Guest registration failed", error);
+      log.error('guest registration network/unexpected error', error);
     } finally {
       setLoading(false);
     }
   };
 
   const handleTransferSubmit = async () => {
-    if (!selectedPlayer || !selectedClub || !selectedSeason) return;
+    log.info('transfer submit started', { playerId: selectedPlayer?.id, toClubId: selectedClub, seasonId: selectedSeason });
+    if (!selectedPlayer || !selectedClub || !selectedSeason) {
+      log.warn('transfer blocked: missing required selection', { playerId: selectedPlayer?.id, toClubId: selectedClub, seasonId: selectedSeason });
+      return;
+    }
     try {
       setLoading(true);
       const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/kca/transfers`, {
@@ -469,13 +494,18 @@ const ActivePlayers = () => {
           seasonId: selectedSeason,
         }),
       });
+      log.info('transfer response', { status: res.status, ok: res.ok });
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => null);
+        log.error('transfer failed', { status: res.status, errorData });
+      }
       if (res.ok) {
         closeModal();
         refreshAfterAction();
         setSuccessInfo({ title: 'Player Transferred', message: 'Player Has been Transferred to the New Club' });
       }
     } catch (error) {
-      console.error("Transfer failed", error);
+      log.error('transfer network/unexpected error', error);
     } finally {
       setLoading(false);
     }
@@ -495,11 +525,14 @@ const ActivePlayers = () => {
     if (!registerForm.homeDistrictId) newErrors.homeDistrictId = 'Required';
     if (!registerForm.homeClubId) newErrors.homeClubId = 'Required';
     if (!registerForm.country.trim()) newErrors.country = 'Required';
+    if (Object.keys(newErrors).length) log.warn('register validation failed', newErrors);
+    else log.debug('register validation passed');
     setRegisterErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
   const handleRegisterSubmit = async () => {
+    log.info('register submit started', registerForm);
     if (!validateRegisterForm()) return;
     setRegisterSubmitting(true);
     try {
@@ -526,16 +559,18 @@ const ActivePlayers = () => {
         },
         body: JSON.stringify(payload),
       });
+      log.info('register response', { status: res.status, ok: res.ok });
       if (res.ok) {
         closeModal();
         refreshAfterAction();
         setSuccessInfo({ title: 'Player Registered', message: 'New Player Has been Registered Successfully' });
       } else {
         const errData = await res.json().catch(() => null);
+        log.error('register failed', { status: res.status, errData });
         setRegisterErrors({ submit: errData?.message || errData?.error || 'Registration failed' });
       }
     } catch (error) {
-      console.error("Registration failed", error);
+      log.error('register network/unexpected error', error);
       setRegisterErrors({ submit: 'Network error. Registration failed' });
     } finally {
       setRegisterSubmitting(false);
@@ -551,11 +586,14 @@ const ActivePlayers = () => {
     }
     if (!editForm.phone || !isValidPhoneNumber(editForm.phone)) newErrors.phone = 'Invalid mobile number';
     if (!editForm.country.trim()) newErrors.country = 'Required';
+    if (Object.keys(newErrors).length) log.warn('edit validation failed', newErrors);
+    else log.debug('edit validation passed');
     setEditErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
   const handleEditSubmit = async () => {
+    log.info('edit submit started', { playerId: selectedPlayer?.id, ...editForm });
     if (!selectedPlayer || !validateEditForm()) return;
     setEditSubmitting(true);
     try {
@@ -578,16 +616,18 @@ const ActivePlayers = () => {
         },
         body: JSON.stringify(payload),
       });
+      log.info('edit response', { status: res.status, ok: res.ok });
       if (res.ok) {
         closeModal();
         refreshAfterAction();
         setSuccessInfo({ title: 'Player Updated', message: 'Player Details Have been Updated Successfully' });
       } else {
         const errData = await res.json().catch(() => null);
+        log.error('edit failed', { status: res.status, errData });
         setEditErrors({ submit: errData?.message || errData?.error || 'Update failed' });
       }
     } catch (error) {
-      console.error("Update failed", error);
+      log.error('edit network/unexpected error', error);
       setEditErrors({ submit: 'Network error. Update failed' });
     } finally {
       setEditSubmitting(false);
@@ -849,7 +889,7 @@ const ActivePlayers = () => {
 
             <div className="space-y-4 text-left mb-6">
               <div className="relative">
-                <label className="block text-xs font-bold text-gray-900 mb-2">Player</label>
+                <label className="block text-xs font-bold text-gray-900 mb-2">Player<span className="text-red-500"> *</span></label>
                 <div
                   onClick={() => setPlayerDropdownOpen(!playerDropdownOpen)}
                   className="w-full p-4 bg-[#FAFBFF] border border-[#E5F0FF] rounded-xl text-sm text-gray-900 flex justify-between items-center cursor-pointer"
@@ -873,7 +913,7 @@ const ActivePlayers = () => {
               </div>
 
               <div className="relative">
-                <label className="block text-xs font-bold text-gray-900 mb-2">Season</label>
+                <label className="block text-xs font-bold text-gray-900 mb-2">Season<span className="text-red-500"> *</span></label>
                 <div
                   onClick={() => setSeasonDropdownOpen(!seasonDropdownOpen)}
                   className="w-full p-4 bg-[#FAFBFF] border border-[#E5F0FF] rounded-xl text-sm text-gray-900 flex justify-between items-center cursor-pointer"
@@ -897,7 +937,7 @@ const ActivePlayers = () => {
               </div>
 
               <div className="relative">
-                <label className="block text-xs font-bold text-gray-900 mb-2">Club</label>
+                <label className="block text-xs font-bold text-gray-900 mb-2">Club<span className="text-red-500"> *</span></label>
                 <div
                   onClick={() => setClubDropdownOpen(!clubDropdownOpen)}
                   className="w-full p-4 bg-[#FAFBFF] border border-[#E5F0FF] rounded-xl text-sm text-gray-900 flex justify-between items-center cursor-pointer"
@@ -945,7 +985,7 @@ const ActivePlayers = () => {
 
             <div className="space-y-4 text-left mb-6">
               <div className="relative">
-                <label className="block text-xs font-bold text-gray-900 mb-2">Player</label>
+                <label className="block text-xs font-bold text-gray-900 mb-2">Player<span className="text-red-500"> *</span></label>
                 <div
                   onClick={() => setPlayerDropdownOpen(!playerDropdownOpen)}
                   className="w-full p-4 bg-[#FAFBFF] border border-[#E5F0FF] rounded-xl text-sm text-gray-900 flex justify-between items-center cursor-pointer"
@@ -969,7 +1009,7 @@ const ActivePlayers = () => {
               </div>
 
               <div className="relative">
-                <label className="block text-xs font-bold text-gray-900 mb-2">Season</label>
+                <label className="block text-xs font-bold text-gray-900 mb-2">Season<span className="text-red-500"> *</span></label>
                 <div
                   onClick={() => setSeasonDropdownOpen(!seasonDropdownOpen)}
                   className="w-full p-4 bg-[#FAFBFF] border border-[#E5F0FF] rounded-xl text-sm text-gray-900 flex justify-between items-center cursor-pointer"
@@ -993,7 +1033,7 @@ const ActivePlayers = () => {
               </div>
 
               <div className="relative">
-                <label className="block text-xs font-bold text-gray-900 mb-2">Guest District</label>
+                <label className="block text-xs font-bold text-gray-900 mb-2">Guest District<span className="text-red-500"> *</span></label>
                 <div
                   onClick={() => setDistrictDropdownOpen(!districtDropdownOpen)}
                   className="w-full p-4 bg-[#FAFBFF] border border-[#E5F0FF] rounded-xl text-sm text-gray-900 flex justify-between items-center cursor-pointer"
@@ -1021,7 +1061,7 @@ const ActivePlayers = () => {
               </div>
 
               <div className="relative">
-                <label className="block text-xs font-bold text-gray-900 mb-2">Club</label>
+                <label className="block text-xs font-bold text-gray-900 mb-2">Club<span className="text-red-500"> *</span></label>
                 <div
                   onClick={() => setClubDropdownOpen(!clubDropdownOpen)}
                   className="w-full p-4 bg-[#FAFBFF] border border-[#E5F0FF] rounded-xl text-sm text-gray-900 flex justify-between items-center cursor-pointer"
@@ -1068,7 +1108,7 @@ const ActivePlayers = () => {
 
             <div className="space-y-4 text-left mb-6">
               <div className="relative">
-                <label className="block text-xs font-bold text-gray-900 mb-2">Player</label>
+                <label className="block text-xs font-bold text-gray-900 mb-2">Player<span className="text-red-500"> *</span></label>
                 <div
                   onClick={() => setPlayerDropdownOpen(!playerDropdownOpen)}
                   className="w-full p-4 bg-[#FAFBFF] border border-[#E5F0FF] rounded-xl text-sm text-gray-900 flex justify-between items-center cursor-pointer"
@@ -1092,7 +1132,7 @@ const ActivePlayers = () => {
               </div>
 
               <div className="relative">
-                <label className="block text-xs font-bold text-gray-900 mb-2">Club</label>
+                <label className="block text-xs font-bold text-gray-900 mb-2">Club<span className="text-red-500"> *</span></label>
                 <div
                   onClick={() => setClubDropdownOpen(!clubDropdownOpen)}
                   className="w-full p-4 bg-[#FAFBFF] border border-[#E5F0FF] rounded-xl text-sm text-gray-900 flex justify-between items-center cursor-pointer"
@@ -1116,7 +1156,7 @@ const ActivePlayers = () => {
               </div>
 
               <div className="relative">
-                <label className="block text-xs font-bold text-gray-900 mb-2">Season</label>
+                <label className="block text-xs font-bold text-gray-900 mb-2">Season<span className="text-red-500"> *</span></label>
                 <div
                   onClick={() => setSeasonDropdownOpen(!seasonDropdownOpen)}
                   className="w-full p-4 bg-[#FAFBFF] border border-[#E5F0FF] rounded-xl text-sm text-gray-900 flex justify-between items-center cursor-pointer"
@@ -1176,7 +1216,7 @@ const ActivePlayers = () => {
             <div className="space-y-4 text-left mb-6">
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-gray-900 mb-2">First Name</label>
+                  <label className="block text-xs font-bold text-gray-900 mb-2">First Name<span className="text-red-500"> *</span></label>
                   <input
                     type="text"
                     value={registerForm.firstName}
@@ -1187,7 +1227,7 @@ const ActivePlayers = () => {
                   {registerErrors.firstName && <p className="text-red-500 text-xs mt-1">{registerErrors.firstName}</p>}
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-900 mb-2">Last Name</label>
+                  <label className="block text-xs font-bold text-gray-900 mb-2">Last Name<span className="text-red-500"> *</span></label>
                   <input
                     type="text"
                     value={registerForm.lastName}
@@ -1200,7 +1240,7 @@ const ActivePlayers = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-gray-900 mb-2">Email</label>
+                <label className="block text-xs font-bold text-gray-900 mb-2">Email<span className="text-red-500"> *</span></label>
                 <input
                   type="email"
                   value={registerForm.email}
@@ -1213,7 +1253,7 @@ const ActivePlayers = () => {
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-gray-900 mb-2">Date of Birth</label>
+                  <label className="block text-xs font-bold text-gray-900 mb-2">Date of Birth<span className="text-red-500"> *</span></label>
                   <input
                     type="date"
                     max={latestAllowedDob()}
@@ -1225,7 +1265,7 @@ const ActivePlayers = () => {
                   {registerErrors.dob && <p className="text-red-500 text-xs mt-1">{registerErrors.dob}</p>}
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-900 mb-2">Mobile No.</label>
+                  <label className="block text-xs font-bold text-gray-900 mb-2">Mobile No.<span className="text-red-500"> *</span></label>
                   <div className={`w-full px-4 py-3.5 bg-[#FAFBFF] border ${registerErrors.mobile ? 'border-red-400' : 'border-[#E5F0FF]'} rounded-xl`}>
                     <PhoneInput
 
@@ -1242,7 +1282,7 @@ const ActivePlayers = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-gray-900 mb-2">Country</label>
+                <label className="block text-xs font-bold text-gray-900 mb-2">Country<span className="text-red-500"> *</span></label>
                 <input
                   type="text"
                   value={registerForm.country}
@@ -1334,7 +1374,7 @@ const ActivePlayers = () => {
               </div>
 
               <div className="relative">
-                <label className="block text-xs font-bold text-gray-900 mb-2">Season</label>
+                <label className="block text-xs font-bold text-gray-900 mb-2">Season<span className="text-red-500"> *</span></label>
                 <div
                   onClick={() => setRegisterSeasonDropdownOpen(!registerSeasonDropdownOpen)}
                   className={`w-full p-4 bg-[#FAFBFF] border ${registerErrors.seasonId ? 'border-red-400' : 'border-[#E5F0FF]'} rounded-xl text-sm text-gray-900 flex justify-between items-center cursor-pointer`}
@@ -1362,7 +1402,7 @@ const ActivePlayers = () => {
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="relative">
-                  <label className="block text-xs font-bold text-gray-900 mb-2">Home District</label>
+                  <label className="block text-xs font-bold text-gray-900 mb-2">Home District<span className="text-red-500"> *</span></label>
                   <div
                     onClick={() => setRegisterDistrictDropdownOpen(!registerDistrictDropdownOpen)}
                     className={`w-full p-4 bg-[#FAFBFF] border ${registerErrors.homeDistrictId ? 'border-red-400' : 'border-[#E5F0FF]'} rounded-xl text-sm text-gray-900 flex justify-between items-center cursor-pointer`}
@@ -1391,7 +1431,7 @@ const ActivePlayers = () => {
                 </div>
 
                 <div className="relative">
-                  <label className="block text-xs font-bold text-gray-900 mb-2">Home Club</label>
+                  <label className="block text-xs font-bold text-gray-900 mb-2">Home Club<span className="text-red-500"> *</span></label>
                   <div
                     onClick={() => registerForm.homeDistrictId && setRegisterClubDropdownOpen(!registerClubDropdownOpen)}
                     className={`w-full p-4 bg-[#FAFBFF] border ${registerErrors.homeClubId ? 'border-red-400' : 'border-[#E5F0FF]'} rounded-xl text-sm text-gray-900 flex justify-between items-center ${registerForm.homeDistrictId ? 'cursor-pointer' : 'cursor-not-allowed text-gray-400'}`}
@@ -1452,7 +1492,7 @@ const ActivePlayers = () => {
             <div className="space-y-4 text-left mb-6">
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-gray-900 mb-2">First Name</label>
+                  <label className="block text-xs font-bold text-gray-900 mb-2">First Name<span className="text-red-500"> *</span></label>
                   <input
                     type="text"
                     value={editForm.firstName}
@@ -1463,7 +1503,7 @@ const ActivePlayers = () => {
                   {editErrors.firstName && <p className="text-red-500 text-xs mt-1">{editErrors.firstName}</p>}
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-900 mb-2">Last Name</label>
+                  <label className="block text-xs font-bold text-gray-900 mb-2">Last Name<span className="text-red-500"> *</span></label>
                   <input
                     type="text"
                     value={editForm.lastName}
@@ -1476,7 +1516,7 @@ const ActivePlayers = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-gray-900 mb-2">Email</label>
+                <label className="block text-xs font-bold text-gray-900 mb-2">Email<span className="text-red-500"> *</span></label>
                 <input
                   type="email"
                   value={editForm.email}
@@ -1488,7 +1528,7 @@ const ActivePlayers = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-gray-900 mb-2">Mobile No.</label>
+                <label className="block text-xs font-bold text-gray-900 mb-2">Mobile No.<span className="text-red-500"> *</span></label>
                 <div className={`w-full px-4 py-3.5 bg-[#FAFBFF] border ${editErrors.phone ? 'border-red-400' : 'border-[#E5F0FF]'} rounded-xl`}>
                   <PhoneInput
 
@@ -1504,7 +1544,7 @@ const ActivePlayers = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-gray-900 mb-2">Country</label>
+                <label className="block text-xs font-bold text-gray-900 mb-2">Country<span className="text-red-500"> *</span></label>
                 <input
                   type="text"
                   value={editForm.country}

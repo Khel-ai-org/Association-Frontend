@@ -104,8 +104,7 @@ export default function ActiveTournaments() {
   const filteredTournaments = useMemo(() => {
     return tournaments.filter(t =>
       (matchTypeFilter === 'All' || (String(t.match_type ?? '').toUpperCase() === matchTypeFilter)) &&
-      (t.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (t.location ?? '').toLowerCase().includes(searchQuery.toLowerCase()))
+      t.name.toLowerCase().includes(searchQuery.toLowerCase())
     );
   }, [tournaments, searchQuery, matchTypeFilter]);
 
@@ -238,10 +237,6 @@ export default function ActiveTournaments() {
                         <UsersIcon />
                         <span>{t.team_count || 0} Teams</span>
                       </div>
-                      <div className="flex items-center gap-1.5">
-                        <LocationIcon />
-                        <span className="truncate max-w-[80px]">{t.location}</span>
-                      </div>
                     </div>
 
                     <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-2">
@@ -339,13 +334,6 @@ const UsersIcon = () => (
  </svg>
 );
 
-const LocationIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none">
-   <path d="M11.667 7.50023C11.667 8.42071 10.9208 9.1669 10.0003 9.1669C9.07985 9.1669 8.33366 8.42071 8.33366 7.50023C8.33366 6.57976 9.07985 5.83357 10.0003 5.83357C10.9208 5.83357 11.667 6.57976 11.667 7.50023Z" stroke="#808898" strokeWidth="1.3"/>
-   <path d="M15.8337 7.38119C15.8337 9.28483 14.4187 11.6641 12.869 13.2526C11.8496 14.2975 10.7719 15.0002 10.0003 15.0002C9.22877 15.0002 8.15105 14.2975 7.13163 13.2526C5.58196 11.6641 4.16699 9.28483 4.16699 7.38119C4.16699 4.22527 6.77866 1.6669 10.0003 1.6669C13.222 1.6669 15.8337 4.22527 15.8337 7.38119Z" stroke="#808898" strokeWidth="1.3"/>
-   <path d="M12.6285 13.4914C15.4742 13.8464 17.5 14.7611 17.5 15.8336C17.5 17.2143 14.1421 18.3336 10 18.3336C5.85786 18.3336 2.5 17.2143 2.5 15.8336C2.5 14.7611 4.52584 13.8464 7.37151 13.4914" stroke="#808898" strokeWidth="1.3" strokeLinecap="round"/>
- </svg>
-);
 
 
 

@@ -163,9 +163,9 @@ const handleMarkAllRead = async () => {
   }
 };
 
-  const navLinks = [
+  const navLinks: { name: string; path: string; extraActivePaths?: string[] }[] = [
     { name: "Home", path: "/admin/dashboard" },
-    { name: "Tournaments", path: "/admin/tournament" },
+    { name: "Tournaments", path: "/admin/tournament", extraActivePaths: ["/admin/appealAnalysis"] },
     { name: "Grounds", path: "/admin/ground" },
     {name:"Players", path:"/admin/players"},
 
@@ -199,7 +199,7 @@ const handleMarkAllRead = async () => {
     
     const isActive = link.path === "/admin/dashboard" 
       ? pathname === link.path 
-      : pathname.startsWith(link.path);
+      : [link.path, ...(link.extraActivePaths ?? [])].some((p) => pathname.startsWith(p));
 
     return (
       <Link key={link.name} href={link.path} className="relative h-full flex items-center group">
@@ -325,7 +325,7 @@ const handleMarkAllRead = async () => {
 {navLinks.map((link) => {
   const isActive = link.path === "/admin/dashboard" 
     ? pathname === link.path 
-    : pathname.startsWith(link.path);
+    : [link.path, ...(link.extraActivePaths ?? [])].some((p) => pathname.startsWith(p));
 
   return (
     <Link 

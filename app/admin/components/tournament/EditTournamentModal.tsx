@@ -4,6 +4,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { X, Trophy, ChevronDown, Search, Loader2 } from 'lucide-react';
 import { Ground } from '../../types/tournament';
 import StatusModal from '@/app/components/auth/StatusModal';
+import { createLogger } from '@/app/utils/logger';
+
+const log = createLogger('EditTournament');
 
 interface EditTournamentModalProps {
   isOpen: boolean;
@@ -18,9 +21,17 @@ const MATCH_TYPES = ['T10', 'T20', 'ODI', 'TEST', 'CUSTOM'] as const;
 type MatchType = typeof MATCH_TYPES[number];
 const MATCH_TYPE_OVERS: Partial<Record<MatchType, number>> = { T10: 10, T20: 20, ODI: 50 };
 
+// Same list as CreateTournamentModal.tsx — sent to the API as the tournament `type`.
+const TOURNAMENT_TYPES = [
+  { value: 'round_robin_knockout_single', label: 'Single Round Robin', hint: 'Teams play each other once' },
+  { value: 'round_robin_knockout_double', label: 'Double Round Robin', hint: 'Teams play each other twice' },
+  { value: 'bilateral_series', label: 'Bilateral Series', hint: '2 teams play a series of matches' },
+] as const;
+type TournamentType = typeof TOURNAMENT_TYPES[number]['value'];
+
 const emptyFormData = {
+  tournamentType: '' as TournamentType | '',
   name: '',
-  location: '',
   groundIds: [] as string[],
   teamCount: '',
   matchType: '' as MatchType | '',
@@ -50,6 +61,8 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
   const [isMatchTypeDropdownOpen, setIsMatchTypeDropdownOpen] = useState(false);
   const matchTypeDropdownRef = useRef<HTMLDivElement>(null);
   const [fixturesExist, setFixturesExist] = useState(false);
+  const [isTournamentTypeDropdownOpen, setIsTournamentTypeDropdownOpen] = useState(false);
+  const tournamentTypeDropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -58,6 +71,9 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
       }
       if (matchTypeDropdownRef.current && !matchTypeDropdownRef.current.contains(e.target as Node)) {
         setIsMatchTypeDropdownOpen(false);
+      }
+      if (tournamentTypeDropdownRef.current && !tournamentTypeDropdownRef.current.contains(e.target as Node)) {
+        setIsTournamentTypeDropdownOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -100,6 +116,7 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
         if (response.ok) {
           const data = await response.json();
           const list = Array.isArray(data) ? data : data?.matches || [];
+          log.debug('fixtures check', { count: list.length });
           setFixturesExist(list.length > 0);
         }
       } catch (error) {
@@ -114,11 +131,13 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
           method: 'GET',
           credentials: 'include',
         });
+        log.info('load tournament response', { tournamentId, status: response.status });
         if (response.ok) {
           const data = await response.json();
+          log.debug('tournament loaded', { id: data.id, type: data.type, match_type: data.match_type, team_count: data.team_count });
           setFormData({
+            tournamentType: (data.type as TournamentType) || '',
             name: data.name || '',
-            location: data.location || '',
             groundIds: Array.isArray(data.grounds) ? data.grounds.map((g: Ground) => g.id) : [],
             teamCount: data.team_count != null ? String(data.team_count) : '',
             matchType: (data.match_type as MatchType) || '',
@@ -131,10 +150,11 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
             checkFixturesExist(data.id);
           }
         } else {
+          log.error('failed to load tournament', { status: response.status });
           setErrors({ submit: 'Failed to load tournament details' });
         }
       } catch (error) {
-        console.error('Error fetching tournament:', error);
+        log.error('error fetching tournament', error);
         setErrors({ submit: 'Network error. Failed to load tournament details' });
       } finally {
         setLoading(false);
@@ -151,6 +171,7 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
     setIsGroundDropdownOpen(false);
     setGroundSearch('');
     setIsMatchTypeDropdownOpen(false);
+    setIsTournamentTypeDropdownOpen(false);
     setFixturesExist(false);
     onClose();
   };
@@ -168,12 +189,9 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
 
   const validateForm = () => {
     const newErrors: Record<string, string> = {};
-    const alphaRegex = /^[A-Za-z\s]+$/;
 
+    if (!formData.tournamentType) newErrors.tournamentType = 'Please select a tournament type';
     if (!formData.name.trim()) newErrors.name = 'Tournament name is required';
-    if (!formData.location.trim() || !alphaRegex.test(formData.location)) {
-      newErrors.location = 'Location is required (Alphabets only)';
-    }
     if (formData.groundIds.length === 0) newErrors.groundIds = 'Please select at least one ground';
     if (!formData.teamCount || isNaN(Number(formData.teamCount)) || Number(formData.teamCount) <= 0) {
       newErrors.teamCount = 'Must be a valid number greater than 0';
@@ -196,23 +214,27 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
       }
     }
 
+    if (Object.keys(newErrors).length) log.warn('validation failed', newErrors);
+    else log.debug('validation passed');
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    log.info('submit started', { tournamentId, ...formData });
     if (!validateForm()) return;
 
     setSubmitting(true);
+    log.debug('sending PATCH /api/v1/tournaments/:id');
     try {
       const response = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${tournamentId}`, {
         method: 'PATCH',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          type: formData.tournamentType,
           name: formData.name.trim(),
-          location: formData.location.trim(),
           team_count: parseInt(formData.teamCount, 10),
           match_type: formData.matchType,
           test_days: formData.matchType === 'TEST' ? parseInt(formData.testDays, 10) : null,
@@ -223,16 +245,18 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
         }),
       });
 
+      log.info('update response', { status: response.status, ok: response.ok });
       if (response.ok) {
         handleClose();
         onUpdated();
         setShowSuccess(true);
       } else {
         const errorData = await response.json().catch(() => null);
+        log.error('update failed', { status: response.status, errorData });
         setErrors({ submit: errorData?.error || errorData?.message || 'Failed to update tournament' });
       }
     } catch (error) {
-      console.error('Error updating tournament:', error);
+      log.error('network/unexpected error while updating tournament', error);
       setErrors({ submit: 'Network error. Failed to update tournament' });
     } finally {
       setSubmitting(false);
@@ -279,8 +303,54 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
           ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="relative md:col-span-2" ref={tournamentTypeDropdownRef}>
+                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Tournament Type<span className="text-red-500"> *</span></label>
+                <div
+                  onClick={() => !fixturesExist && setIsTournamentTypeDropdownOpen((prev) => !prev)}
+                  className={`w-full px-4 py-3 rounded-xl border ${errors.tournamentType ? 'border-red-500' : 'border-slate-200'} text-sm flex justify-between items-center outline-none transition-all ${fixturesExist ? 'bg-slate-50 cursor-not-allowed' : 'bg-white cursor-pointer'}`}
+                >
+                  <span className={formData.tournamentType ? 'text-gray-700' : 'text-gray-400'}>
+                    {TOURNAMENT_TYPES.find((t) => t.value === formData.tournamentType)?.label ?? 'Select Tournament Type'}
+                  </span>
+                  <ChevronDown className={`w-4 h-4 text-gray-400 shrink-0 transition-transform ${isTournamentTypeDropdownOpen ? 'rotate-180' : ''}`} />
+                </div>
+                {errors.tournamentType && <p className="text-red-500 text-xs mt-1">{errors.tournamentType}</p>}
+                {fixturesExist && (
+                  <p className="text-[11px] text-slate-600 mt-1">Fixture is already generated — tournament type can't be changed.</p>
+                )}
+
+                {isTournamentTypeDropdownOpen && (
+                  <div className="absolute left-0 top-full w-full mt-2 bg-white border border-slate-100 rounded-xl shadow-xl z-50 p-2.5 space-y-0.5">
+                    {TOURNAMENT_TYPES.map((t) => {
+                      const selected = formData.tournamentType === t.value;
+                      return (
+                        <div
+                          key={t.value}
+                          onClick={() => {
+                            const isBilateral = t.value === 'bilateral_series';
+                            const wasBilateral = formData.tournamentType === 'bilateral_series';
+                            setFormData({
+                              ...formData,
+                              tournamentType: t.value,
+                              // Bilateral = exactly 2 teams; switching away frees the field again.
+                              teamCount: isBilateral ? '2' : wasBilateral ? '' : formData.teamCount,
+                            });
+                            setErrors((prev) => ({ ...prev, tournamentType: '', ...(isBilateral ? { teamCount: '' } : {}) }));
+                            setIsTournamentTypeDropdownOpen(false);
+                          }}
+                          className="px-2.5 py-2 rounded-lg hover:bg-slate-50 cursor-pointer"
+                        >
+                          <span className={`block text-sm ${selected ? 'text-blue-600 font-semibold' : 'text-slate-700'}`}>{t.label}</span>
+                          <span className="block text-xs text-slate-400">{t.hint}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
               <div>
-                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Tournament</label>
+                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Tournament Name<span className="text-red-500"> *</span></label>
                 <input
                   type="text"
                   placeholder="Enter Tournament Name"
@@ -290,20 +360,9 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
                 />
                 {errors.name && <p className="text-red-500 text-xs mt-1">{errors.name}</p>}
               </div>
-              <div>
-                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Location</label>
-                <input
-                  type="text"
-                  placeholder="Enter Location"
-                  className={`w-full px-4 py-3 rounded-xl border ${errors.location ? 'border-red-500' : 'border-slate-200'} focus:border-blue-500 outline-none text-sm text-gray-700`}
-                  value={formData.location}
-                  onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                />
-                {errors.location && <p className="text-red-500 text-xs mt-1">{errors.location}</p>}
-              </div>
 
               <div className="relative" ref={groundDropdownRef}>
-                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Select Ground</label>
+                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Select Ground<span className="text-red-500"> *</span></label>
                 <div
                   onClick={() => setIsGroundDropdownOpen((prev) => !prev)}
                   className={`w-full px-4 py-3 rounded-xl border ${errors.groundIds ? 'border-red-500' : 'border-slate-200'} bg-white text-sm cursor-pointer flex justify-between items-center outline-none transition-all`}
@@ -372,15 +431,15 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Team Count</label>
+                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Team Count<span className="text-red-500"> *</span></label>
                 <input
                   type="text"
                   inputMode="numeric"
                   pattern="[0-9]*"
                   placeholder="Enter no. of teams"
-                  disabled={fixturesExist}
+                  disabled={fixturesExist || formData.tournamentType === 'bilateral_series'}
                   className={`w-full px-4 py-3 rounded-xl border text-sm ${
-                    fixturesExist
+                    fixturesExist || formData.tournamentType === 'bilateral_series'
                       ? 'bg-slate-100 text-slate-500 cursor-not-allowed border-slate-200'
                       : `text-gray-700 focus:border-blue-500 ${errors.teamCount ? 'border-red-500' : 'border-slate-200'}`
                   } outline-none`}
@@ -389,13 +448,15 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
                 />
                 {fixturesExist ? (
                   <p className="text-[11px] text-slate-600 mt-1">Fixture is already generated — team count can't be changed.</p>
+                ) : formData.tournamentType === 'bilateral_series' ? (
+                  <p className="text-slate-400 text-xs mt-1">Fixed at 2 for a bilateral series</p>
                 ) : (
                   errors.teamCount && <p className="text-red-500 text-xs mt-1">{errors.teamCount}</p>
                 )}
               </div>
 
               <div className="relative" ref={matchTypeDropdownRef}>
-                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Match Type</label>
+                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Match Type<span className="text-red-500"> *</span></label>
                 <div
                   onClick={() => !fixturesExist && setIsMatchTypeDropdownOpen((prev) => !prev)}
                   className={`w-full px-4 py-3 rounded-xl border text-sm flex justify-between items-center outline-none transition-all ${
@@ -432,7 +493,7 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
 
               {!formData.matchType ? null : formData.matchType === 'TEST' ? (
                 <div>
-                  <label className="block text-sm font-semibold text-slate-500 mb-1.5">Test Days (1-5)</label>
+                  <label className="block text-sm font-semibold text-slate-500 mb-1.5">Test Days (1-5)<span className="text-red-500"> *</span></label>
                   <input
                     type="text"
                     inputMode="numeric"
@@ -456,8 +517,7 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
               ) : (
                 <div>
                   <label className="block text-sm font-semibold text-slate-500 mb-1.5">
-                    Over per Match {formData.matchType === 'CUSTOM' ? '' : '(Fixed)'}
-                  </label>
+                    Over per Match {formData.matchType === 'CUSTOM' ? '' : '(Fixed)'}<span className="text-red-500"> *</span></label>
                   <input
                     type="text"
                     inputMode="numeric"
@@ -477,7 +537,7 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
               )}
 
               <div>
-                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Start Date</label>
+                <label className="block text-sm font-semibold text-slate-500 mb-1.5">Start Date<span className="text-red-500"> *</span></label>
                 <input
                   type="date"
                   className={`w-full px-4 py-3 rounded-xl border ${errors.startDate ? 'border-red-500' : 'border-slate-200'} focus:border-blue-500 outline-none text-sm text-gray-700`}
@@ -487,7 +547,7 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
                 {errors.startDate && <p className="text-red-500 text-xs mt-1">{errors.startDate}</p>}
               </div>
               <div>
-                <label className="block text-sm font-semibold text-slate-500 mb-1.5">End Date</label>
+                <label className="block text-sm font-semibold text-slate-500 mb-1.5">End Date<span className="text-red-500"> *</span></label>
                 <input
                   type="date"
                   className={`w-full px-4 py-3 rounded-xl border ${errors.endDate ? 'border-red-500' : 'border-slate-200'} focus:border-blue-500 outline-none text-sm text-gray-700`}
