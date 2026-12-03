@@ -26,7 +26,7 @@ export default function PerformanceCards() {
       try {
         const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/dashboard/overview`, {
           credentials: 'include',
-          headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json' },
         });
         const data = res.ok ? await res.json() : {};
         console.log("Fetched dashboard overview:", data);

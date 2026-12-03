@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Search, ChevronLeft, ChevronRight, Users, MapPin, FileSpreadsheet, CalendarClock, CalendarDays, X, ExternalLink } from 'lucide-react';
+import { Search, ChevronLeft, ChevronRight, Users, FileSpreadsheet, CalendarClock, CalendarDays, X, ExternalLink } from 'lucide-react';
 import { Fixture, Ground } from '../../types/tournament';
 import ScheduleMatchModal from './ScheduleMatchModal';
 import TournamentWinner from './TournamentWinner';
@@ -144,7 +144,7 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
         {
           method: 'GET',
           credentials: 'include',
-          headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json' },
         }
       );
       if (response.ok) {
@@ -306,11 +306,6 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
             <div className="flex items-center gap-2 text-slate-700 whitespace-nowrap shrink-0">
               <Users className="w-5 h-5 text-slate-400" />
               <span className="text-sm font-medium">{tournament.team_count} Teams</span>
-            </div>
-            <div className="text-slate-300 shrink-0 hidden sm:block">•</div>
-            <div className="flex items-center gap-2 text-slate-700 whitespace-nowrap shrink-0">
-              <MapPin className="w-5 h-5 text-slate-400" />
-              <span className="text-sm font-medium">{tournament.location}</span>
             </div>
             <div className="text-slate-300 shrink-0 hidden sm:block">•</div>
             <div className="flex items-center gap-2 text-slate-700 whitespace-nowrap shrink-0">

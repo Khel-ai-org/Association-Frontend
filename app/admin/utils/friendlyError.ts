@@ -43,8 +43,13 @@ export function friendlyError(raw: unknown, fallback = 'Something went wrong. Pl
   if (/violates|constraint|syntax error|null value in column|relation .* does not exist|\bsql\b|ECONN|ETIMEDOUT|internal server error/i.test(text)) {
     return "We couldn't complete this because of a server problem. Please try again in a moment.";
   }
+  // No answer at all: a dropped connection or a slow server that timed out. Don't blame the user's
+  // internet — a stalled server looks identical from here.
+  if (/aborted|timed? ?out|timeout/i.test(text)) {
+    return 'The server took too long to respond. Your changes may not have been saved — please check and try again.';
+  }
   if (/failed to fetch|networkerror|network request failed|load failed/i.test(text)) {
-    return "Couldn't reach the server. Please check your internet connection and try again.";
+    return "We couldn't get an answer from the server. It may be slow or briefly unavailable (or your connection dropped). Your changes may not have been saved — please check and try again.";
   }
 
   const cleaned = text.replace(/^validation error:\s*/i, '').trim();

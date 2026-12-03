@@ -5,6 +5,9 @@ import { useEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
 import { Search } from 'lucide-react';
 import { Fixture } from '../../types/tournament';
+import { createLogger } from '@/app/utils/logger';
+
+const log = createLogger('LiveMatches');
 
 interface TournamentSummary {
   id: string;
@@ -27,6 +30,16 @@ interface DashboardMatch {
   tournamentName: string;
 }
 
+// Statuses of a linked match that mean it is over / will not be played, so it doesn't belong
+// in Live & Upcoming. Anything else that isn't live (e.g. "scheduled", "upcoming", "not started")
+// is a match still to be played and is shown as Upcoming.
+const SETTLED_STATUSES = new Set([
+  'completed', 'finished', 'abandoned', 'cancelled', 'canceled', 'no_result', 'noresult',
+  'forfeited', 'walkover', 'result', 'closed', 'ended',
+]);
+const LIVE_STATUSES = new Set(['in_progress', 'live']);
+const normalizeStatus = (v: unknown) => (typeof v === 'string' ? v.trim().toLowerCase().replace(/[\s-]+/g, '_') : '');
+
 const SCORING_API_BASE = process.env.NEXT_PUBLIC_Backend_URL || "http://localhost:5500/api/v1";
 
 export default function LiveMatches() {
@@ -44,7 +57,11 @@ export default function LiveMatches() {
           method: 'GET',
           credentials: 'include',
         });
-        if (!listRes.ok) return;
+        log.debug('tournament list response', { status: listRes.status });
+        if (!listRes.ok) {
+          log.error('failed to list tournaments', { status: listRes.status });
+          return;
+        }
         const listJson = await listRes.json();
         const resolved: TournamentSummary[] = listJson?.data || [];
 
@@ -57,10 +74,13 @@ export default function LiveMatches() {
                   `${SCORING_API_BASE}/api/v1/tournaments/${t.id}/matches`,
                   { credentials: 'include',
                     method: 'GET',
-                    headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' },
+                    headers: { 'Content-Type': 'application/json' },
                   }
                 );
-                if (!res.ok) return [];
+                if (!res.ok) {
+                  log.warn('fixtures request failed', { tournamentId: t.id, status: res.status });
+                  return [];
+                }
                 const data = await res.json();
                 const fixtures: Fixture[] = Array.isArray(data) ? data : data?.matches || [];
                 return fixtures.map((fixture) => ({ fixture, tournament: t }));
@@ -74,9 +94,7 @@ export default function LiveMatches() {
         // 4. Flatten, derive Live/Upcoming/Expired status, drop anything Finished.
         const withStatus = fixtureResults.flat().map(({ fixture, tournament }) => {
           const isLinked = !!(fixture.match && fixture.match_id);
-          const liveStatus = isLinked && typeof fixture.match?.status === 'string'
-            ? fixture.match.status.toLowerCase()
-            : '';
+          const liveStatus = isLinked ? normalizeStatus(fixture.match?.status) : '';
           return { fixture, tournament, isLinked, liveStatus };
         });
 
@@ -86,15 +104,23 @@ export default function LiveMatches() {
           // Abandoned, Cancelled, No Result, ...) doesn't fit any of them and
           // is done anyway, so it's dropped here rather than being
           // misclassified as "Expired" just because its date has passed.
-          .filter(({ liveStatus }) => liveStatus === '' || liveStatus === 'in_progress' || liveStatus === 'live')
+          .filter(({ fixture, liveStatus }) => {
+            const keep = !SETTLED_STATUSES.has(liveStatus);
+            if (!keep) log.debug('dropped (settled)', { fixtureId: fixture.id, status: liveStatus });
+            return keep;
+          })
           .map(({ fixture, tournament, isLinked, liveStatus }) => {
             // Never went Live but its scheduled date has already passed (or
             // the tournament itself has ended) — show it as Expired instead
             // of leaving it mislabeled Upcoming.
+            // A match with its own scheduled date is judged by that date; the tournament's end
+            // date is only used as a fallback when the match has no date yet.
             const tournamentEnded = !!tournament.end_date && new Date(tournament.end_date) < new Date();
-            const isOverdue = (!!fixture.scheduled_date && new Date(fixture.scheduled_date) < new Date()) || tournamentEnded;
+            const isOverdue = fixture.scheduled_date
+              ? new Date(fixture.scheduled_date) < new Date()
+              : tournamentEnded;
             const status: DashboardMatch['status'] =
-              liveStatus === 'in_progress' || liveStatus === 'live'
+              LIVE_STATUSES.has(liveStatus)
                 ? 'Live'
                 : isOverdue
                 ? 'Expired'
@@ -124,6 +150,12 @@ export default function LiveMatches() {
             return new Date(a.scheduledDate).getTime() - new Date(b.scheduledDate).getTime();
           });
 
+        log.info('dashboard matches built', {
+          tournaments: resolved.length,
+          fixtures: withStatus.length,
+          live: flattened.filter((m) => m.status === 'Live').length,
+          upcoming: flattened.filter((m) => m.status === 'Upcoming').length,
+        });
         setDashboardMatches(flattened);
       } catch (error) {
         console.error("Failed to fetch live/upcoming matches:", error);

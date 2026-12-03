@@ -62,7 +62,7 @@ export async function initCocVideoUpload(
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'ngrok-skip-browser-warning': 'true',
+
     },
     body: JSON.stringify({
       ...(params.ball_id !== undefined ? { ball_id: params.ball_id } : {}),
@@ -145,7 +145,7 @@ export async function confirmCocVideoUpload(
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'ngrok-skip-browser-warning': 'true',
+
     },
     body: JSON.stringify({
       ball_video_id: params.ball_video_id,
@@ -223,7 +223,7 @@ export async function deleteCocVideoClip(
 
   const res = await fetch(url, { credentials: 'include',
     method: 'DELETE',
-    headers: { 'ngrok-skip-browser-warning': 'true' },
+    headers: {},
   });
 
   if (!res.ok) {

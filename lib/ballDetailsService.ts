@@ -62,7 +62,7 @@ export async function fetchBallDetails(
   const url = `${getScoringBaseUrl()}/api/v1/matches/${matchId}/ball-details/${ballId}`;
 
   const res = await fetch(url, { credentials: 'include',
-    headers: { 'ngrok-skip-browser-warning': 'true' },
+    headers: {},
   });
 
   if (!res.ok) {

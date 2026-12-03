@@ -971,9 +971,9 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
       setLoading(true);
       try {
         const [scRes, b1Res, b2Res] = await Promise.all([
-          fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/scorecard`, { credentials: 'include', headers: { "ngrok-skip-browser-warning": "true" } }),
-          fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/innings/1/balls`, { credentials: 'include', headers: { "ngrok-skip-browser-warning": "true" } }),
-          fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/innings/2/balls`, { credentials: 'include', headers: { "ngrok-skip-browser-warning": "true" } }),
+          fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/scorecard`, { credentials: 'include', headers: {} }),
+          fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/innings/1/balls`, { credentials: 'include', headers: {} }),
+          fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/innings/2/balls`, { credentials: 'include', headers: {} }),
         ]);
         if (scRes.ok) {
           const scDataArray = toScorecardArray(await scRes.json());
@@ -1010,7 +1010,7 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
     (async () => {
       try {
         const res = await fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/scorecard?${filterQuery}`, { credentials: 'include',
-          headers: { "ngrok-skip-browser-warning": "true" },
+          headers: {},
         });
         if (!res.ok || cancelled) return;
         const arr = toScorecardArray(await res.json());
@@ -1072,7 +1072,7 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
       try {
         const res = await fetch(
           `${SCORING_API_BASE}/api/v1/tournaments/${scoringTournamentId}/players/${playerId}/stats?match_type=all${filterQuery ? `&${filterQuery}` : ''}`,
-          { credentials: 'include', headers: { "ngrok-skip-browser-warning": "true" } }
+          { credentials: 'include', headers: {} }
         );
         if (res.ok) {
           const json = await res.json();
@@ -1094,7 +1094,7 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
       try {
         const res = await fetch(
           `${SCORING_API_BASE}/api/v1/players/${playerId}/history${filterQuery ? `?${filterQuery}` : ''}`,
-          { credentials: 'include', headers: { "ngrok-skip-browser-warning": "true" } }
+          { credentials: 'include', headers: {} }
         );
         if (res.ok) {
           const json = await res.json();
@@ -1120,7 +1120,7 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
           `${SCORING_API_BASE}/api/v1/players/${playerId}/recent-form`,
           { credentials: 'include',
             method: 'POST',
-            headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "true" },
+            headers: { "Content-Type": "application/json",},
             body: JSON.stringify({
               match_type: recentFormatFilter === 'All' ? 'all' : recentFormatFilter.toLowerCase(),
               opponent_team_ids: selectedOpponent ? selectedOpponent.team_ids : [],
@@ -1149,7 +1149,7 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
       try {
         const res = await fetch(
           `${SCORING_API_BASE}/api/v1/players/${playerId}/opponents`,
-          { credentials: 'include', headers: { "ngrok-skip-browser-warning": "true" } }
+          { credentials: 'include', headers: {} }
         );
         if (res.ok) {
           const json = await res.json();

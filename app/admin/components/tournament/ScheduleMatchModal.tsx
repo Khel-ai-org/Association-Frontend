@@ -4,6 +4,9 @@ import React, { useEffect, useState } from 'react';
 import { X, CalendarDays, ChevronDown, Clock } from 'lucide-react';
 import { Fixture, Ground } from '../../types/tournament';
 import StatusModal from '@/app/components/auth/StatusModal';
+import { createLogger } from '@/app/utils/logger';
+
+const log = createLogger('ScheduleMatch');
 
 interface ScheduleMatchModalProps {
   isOpen: boolean;
@@ -118,27 +121,34 @@ export default function ScheduleMatchModal({
   };
 
   const handleSubmit = async () => {
+    log.info('submit started', { tournamentId, fixtureId: fixture?.id, isEdit, scheduleDate, scheduleTime, selectedGroundId });
     if (!scheduleDate) {
+      log.warn('validation failed', { reason: 'Please pick a schedule date.' });
       setError('Please pick a schedule date.');
       return;
     }
     if (!scheduleTime) {
+      log.warn('validation failed', { reason: 'Please pick a schedule time.' });
       setError('Please pick a schedule time.');
       return;
     }
     if (minDate && scheduleDate < minDate) {
+      log.warn('validation failed', { reason: `Schedule date can't be before the tournament's start date (${minDate}).` });
       setError(`Schedule date can't be before the tournament's start date (${minDate}).`);
       return;
     }
     if (maxDate && scheduleDate > maxDate) {
+      log.warn('validation failed', { reason: `Schedule date can't be after the tournament's end date (${maxDate}).` });
       setError(`Schedule date can't be after the tournament's end date (${maxDate}).`);
       return;
     }
     if (!selectedGroundId) {
+      log.warn('validation failed', { reason: 'This tournament has no ground linked yet.' });
       setError('This tournament has no ground linked yet.');
       return;
     }
     if (!tournamentId) {
+      log.warn('validation failed', { reason: 'This tournament is missing its scoring-service id — cannot schedule yet.' });
       setError('This tournament is missing its scoring-service id — cannot schedule yet.');
       return;
     }
@@ -147,10 +157,12 @@ export default function ScheduleMatchModal({
     // from the user's local date + time and send as UTC ("Z").
     const scheduledAt = new Date(`${scheduleDate}T${scheduleTime}`);
     if (isNaN(scheduledAt.getTime())) {
+      log.warn('validation failed', { reason: 'Invalid schedule date or time.' });
       setError('Invalid schedule date or time.');
       return;
     }
     const scheduledIso = scheduledAt.toISOString();
+    log.debug('computed schedule', { local: `${scheduleDate}T${scheduleTime}`, iso: scheduledIso, isPast: scheduledAt.getTime() < Date.now() });
 
     {
       const sameDay = (iso: string) => {
@@ -178,6 +190,7 @@ export default function ScheduleMatchModal({
         }
       }
       if (found.length > 0) {
+        log.warn('schedule conflicts', found);
         setConflicts(found);
         return;
       }
@@ -192,50 +205,51 @@ export default function ScheduleMatchModal({
       // up as a UUID instead of a name is a separate backend bug (it copies
       // this value verbatim rather than resolving it) that can't be worked
       // around from here without breaking this endpoint; send the real id.
+      const patchBody = {
+        scheduled_date: scheduledIso,
+        venue: grounds.find((g) => g.id === selectedGroundId)?.name || 'Unknown Ground',
+        venue_id: selectedGroundId,
+      };
+      log.info('PATCH schedule', { tournamentId, fixtureId: fixture.id, patchBody });
       const scheduleResponse = await fetch(
         `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${tournamentId}/matches/${fixture.id}`,
         {
           method: 'PATCH',
           credentials: 'include',
-          headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            scheduled_date: scheduledIso,
-            venue: grounds.find((g) => g.id === selectedGroundId)?.name || 'Unknown Ground',
-            venue_id: selectedGroundId,
-          }),
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(patchBody),
         }
       );
 
+      log.info('schedule response', { status: scheduleResponse.status, ok: scheduleResponse.ok });
       if (!scheduleResponse.ok) {
         const errorData = await scheduleResponse.json().catch(() => null);
-        setError(errorData?.message || 'Failed to schedule match');
+        log.error('schedule failed', { status: scheduleResponse.status, errorData });
+        // Validation errors may come back as a string, an array of strings, or an `errors`/`details` list.
+        const raw = errorData?.message ?? errorData?.error ?? errorData?.errors ?? errorData?.details;
+        const detail = Array.isArray(raw)
+          ? raw.map((r: unknown) => (typeof r === 'string' ? r : JSON.stringify(r))).join('; ')
+          : typeof raw === 'string'
+            ? raw
+            : raw
+              ? JSON.stringify(raw)
+              : '';
+        setError(detail || `Failed to schedule match (HTTP ${scheduleResponse.status})`);
         setSubmitting(false);
         return;
       }
 
-      // Create/link the core-API admin match record so the existing
-      // /matches/tournament/:id-backed list keeps working unmodified.
-      if (!isEdit) {
-        await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/matches`, {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            name: `${fixture.home_team?.name || 'TBD'} vs ${fixture.away_team?.name || 'TBD'}`,
-            date: scheduledIso,
-            tournament_id: tournamentId,
-            ground_id: selectedGroundId,
-            scoring_match_id: fixture.id,
-          }),
-        });
-      }
+      // The PATCH above is the whole save: the merged backend stores the schedule on the
+      // fixture itself. The old extra POST /matches (core-API admin match record) no longer
+      // exists on the new backend (404) and nothing reads that record any more, so it was removed.
 
+      log.info('schedule saved');
       onScheduled();
       resetAndClose();
       setWasEdit(isEdit);
       setShowSuccess(true);
     } catch (err) {
-      console.error('Error scheduling match:', err);
+      log.error('network/unexpected error while scheduling match', err);
       setError('Network error. Failed to schedule match');
     } finally {
       setSubmitting(false);

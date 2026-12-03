@@ -51,7 +51,7 @@ export default function AddTeamsModal({ isOpen, onClose, tournamentId, teamCount
         const response = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/teams/all-names`, {
           method: 'GET',
           credentials: 'include',
-          headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json' },
         });
         if (response.ok) {
           const data = await response.json();
@@ -211,7 +211,7 @@ export default function AddTeamsModal({ isOpen, onClose, tournamentId, teamCount
         {
           method: 'POST',
           credentials: 'include',
-          headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ team_names: teamNames }),
         }
       );

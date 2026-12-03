@@ -175,7 +175,7 @@ export default function DashboardStats() {
           const response = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/statistics/leaders`, { credentials: 'include',
   method: 'GET', // or your required method
   headers: {
-    "ngrok-skip-browser-warning": "true",
+
     "Content-Type": "application/json" // Include if your API requires it
   }
 });

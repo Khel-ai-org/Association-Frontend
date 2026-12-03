@@ -220,7 +220,7 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
       }
 
       const url = `${SCORING_API_BASE}/api/v1/matches/${matchId}/wagon-wheel?playerId=${encodeURIComponent(batsmanId)}&innings=${innNum}`;
-      const res = await fetch(url, { credentials: 'include', headers: { "ngrok-skip-browser-warning": "true" } });
+      const res = await fetch(url, { credentials: 'include', headers: {} });
       if (!res.ok) throw new Error(`Failed to load wagon wheel (HTTP ${res.status})`);
       const json = await res.json();
       console.log('[WagonWheel] Raw response for', selectedBatsman, '(id:', batsmanId, '):', json);
@@ -371,7 +371,7 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
       const response = await fetch(url, { credentials: 'include',
         method: 'GET',
         headers: {
-           "ngrok-skip-browser-warning": "true",
+
           "Content-Type": "application/json",
         }
       });
@@ -402,7 +402,7 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
     if (!silent) setIsCocLoading(true);
     try {const res = await fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/coc`,
        { credentials: 'include',
-        headers: { "ngrok-skip-browser-warning": "true" }
+        headers: {}
       });
       if (!res.ok) throw new Error("Failed to fetch CoC cases");
       const data = await res.json();
@@ -422,7 +422,7 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
     if (!silent) setIsSuspectLoading(true);
     try {
       const res = await fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/suspect`, { credentials: 'include',
-        headers: { "ngrok-skip-browser-warning": "true" }
+        headers: {}
       });
       if (!res.ok) throw new Error("Failed to fetch suspect balls");
       const data = await res.json();
@@ -451,7 +451,7 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
     if (!silent) setIsKeyMomentLoading(true);
     try {
       const res = await fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/celebrations`, { credentials: 'include',
-        headers: { "ngrok-skip-browser-warning": "true" }
+        headers: {}
       });
       if (!res.ok) throw new Error("Failed to fetch key moments");
       const data = await res.json();
@@ -482,13 +482,13 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
       try {
         setLoading(true);
         const sRes = await fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/scorecard`, { credentials: 'include',
-          headers: { "ngrok-skip-browser-warning": "true" }
+          headers: {}
         });
         
 
         try {
           const mRes = await fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}`, { credentials: 'include',
-            headers: { "ngrok-skip-browser-warning": "true" }
+            headers: {}
           });
           if (mRes.ok) {
             const mJson = await mRes.json();
@@ -556,7 +556,7 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
         const bRes = await fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/innings/${innNum}/balls`, { credentials: 'include',
           method: 'GET',
           headers: {
-            "ngrok-skip-browser-warning": "true",
+
             "Content-Type": "application/json"
           }
         });
@@ -586,7 +586,7 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
     const fetchTrajectoryBalls = async () => {
       try {
         const res = await fetch(`${SCORING_API_BASE}/api/v1/matches/${matchId}/trajectory-balls`, { credentials: 'include',
-          headers: { "ngrok-skip-browser-warning": "true" }
+          headers: {}
         });
         if (res.ok) {
           const data = await res.json();
@@ -2344,7 +2344,7 @@ export default MatchAnalysis;
 //     const response = await fetch(url, {
 //       method: 'GET',
 //       headers: {
-//          "ngrok-skip-browser-warning": "true",
+//
 //         "Content-Type": "application/json",
          
 //       }
@@ -2388,7 +2388,7 @@ export default MatchAnalysis;
 //           //const sRes = await fetch(`${SCORING_API_BASE}/matches/${associationData.scoring_match_id}/scorecard`);
 //           const sRes = await fetch(`${SCORING_API_BASE}/api/v1/matches/${associationData.scoring_match_id}/scorecard`, {
 //   headers: {
-//     "ngrok-skip-browser-warning": "true"
+//
 //   }
 // });
 //           if (sRes.ok) {
@@ -2422,7 +2422,7 @@ export default MatchAnalysis;
 //         const bRes = await fetch(`${SCORING_API_BASE}/api/v1/matches/${matchData.scoring_match_id}/innings/${innNum}/balls`, {
 //   method: 'GET', // or your required method
 //   headers: {
-//     "ngrok-skip-browser-warning": "true",
+//
 //     "Content-Type": "application/json" // Include if your API requires it
 //   }
 // });
