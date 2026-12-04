@@ -34,7 +34,7 @@ const BallTrajectoryPage = () => {
     const load = async () => {
       try {
         const res = await fetch(`${SCORING_API_BASE}/api/v1/balls/${ballId}/trajectory`, { credentials: 'include',
-          headers: { "ngrok-skip-browser-warning": "true" },
+          headers: {},
         });
         if (res.status === 404) throw new Error("This ball hasn't been marked by the ops team yet.");
         if (!res.ok) throw new Error("Could not load the ball trajectory.");

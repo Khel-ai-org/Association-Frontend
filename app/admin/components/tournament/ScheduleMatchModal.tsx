@@ -4,6 +4,9 @@ import React, { useEffect, useState } from 'react';
 import { X, CalendarDays, ChevronDown, Clock } from 'lucide-react';
 import { Fixture, Ground } from '../../types/tournament';
 import StatusModal from '@/app/components/auth/StatusModal';
+import { createLogger } from '@/app/utils/logger';
+
+const log = createLogger('ScheduleMatch');
 
 interface ScheduleMatchModalProps {
   isOpen: boolean;
@@ -20,6 +23,9 @@ interface ScheduleMatchModalProps {
   // Re-scheduling an already scheduled match: prefills the current slot and
   // skips creating the core admin-match record again.
   isEdit?: boolean;
+  // Tournament format (T10 / T20 / ODI / TEST / CUSTOM) — decides how long a match blocks its ground.
+  matchType?: string;
+  testDays?: number | null;
 }
 
 export default function ScheduleMatchModal({
@@ -33,6 +39,8 @@ export default function ScheduleMatchModal({
   tournamentEndDate,
   allFixtures = [],
   isEdit = false,
+  matchType,
+  testDays,
 }: ScheduleMatchModalProps) {
   const [scheduleDate, setScheduleDate] = useState('');
   const [scheduleTime, setScheduleTime] = useState('');
@@ -69,6 +77,8 @@ export default function ScheduleMatchModal({
   const [wasEdit, setWasEdit] = useState(false);
   // Non-empty = a schedule clash is blocking submission; user must change the slot or cancel.
   const [conflicts, setConflicts] = useState<string[]>([]);
+  // Popup shown when the chosen ground + date/time is already taken by another match.
+  const [clashPopup, setClashPopup] = useState('');
 
   useEffect(() => {
     if (isOpen) {
@@ -106,7 +116,17 @@ export default function ScheduleMatchModal({
     />
   );
 
-  if (!isOpen || !fixture) return successModal;
+  const clashModal = (
+    <StatusModal
+      isOpen={!!clashPopup}
+      onClose={() => setClashPopup('')}
+      type="error"
+      title="Ground Already Booked"
+      message={clashPopup}
+    />
+  );
+
+  if (!isOpen || !fixture) return <>{successModal}{clashModal}</>;
 
   const resetAndClose = () => {
     setScheduleDate('');
@@ -118,27 +138,34 @@ export default function ScheduleMatchModal({
   };
 
   const handleSubmit = async () => {
+    log.info('submit started', { tournamentId, fixtureId: fixture?.id, isEdit, scheduleDate, scheduleTime, selectedGroundId });
     if (!scheduleDate) {
+      log.warn('validation failed', { reason: 'Please pick a schedule date.' });
       setError('Please pick a schedule date.');
       return;
     }
     if (!scheduleTime) {
+      log.warn('validation failed', { reason: 'Please pick a schedule time.' });
       setError('Please pick a schedule time.');
       return;
     }
     if (minDate && scheduleDate < minDate) {
+      log.warn('validation failed', { reason: `Schedule date can't be before the tournament's start date (${minDate}).` });
       setError(`Schedule date can't be before the tournament's start date (${minDate}).`);
       return;
     }
     if (maxDate && scheduleDate > maxDate) {
+      log.warn('validation failed', { reason: `Schedule date can't be after the tournament's end date (${maxDate}).` });
       setError(`Schedule date can't be after the tournament's end date (${maxDate}).`);
       return;
     }
     if (!selectedGroundId) {
+      log.warn('validation failed', { reason: 'This tournament has no ground linked yet.' });
       setError('This tournament has no ground linked yet.');
       return;
     }
     if (!tournamentId) {
+      log.warn('validation failed', { reason: 'This tournament is missing its scoring-service id — cannot schedule yet.' });
       setError('This tournament is missing its scoring-service id — cannot schedule yet.');
       return;
     }
@@ -147,10 +174,12 @@ export default function ScheduleMatchModal({
     // from the user's local date + time and send as UTC ("Z").
     const scheduledAt = new Date(`${scheduleDate}T${scheduleTime}`);
     if (isNaN(scheduledAt.getTime())) {
+      log.warn('validation failed', { reason: 'Invalid schedule date or time.' });
       setError('Invalid schedule date or time.');
       return;
     }
     const scheduledIso = scheduledAt.toISOString();
+    log.debug('computed schedule', { local: `${scheduleDate}T${scheduleTime}`, iso: scheduledIso, isPast: scheduledAt.getTime() < Date.now() });
 
     {
       const sameDay = (iso: string) => {
@@ -161,23 +190,90 @@ export default function ScheduleMatchModal({
           d.getDate() === scheduledAt.getDate()
         );
       };
+      const DAY = 24 * 60 * 60 * 1000;
+      const HOUR = 60 * 60 * 1000;
+      const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+      // Time-based formats block the ground for a fixed window from the start time;
+      // ODI / TEST block whole calendar days (1 day / N days).
+      const spanFor = (d: Date, format?: string, days?: number | null): [number, number] => {
+        const fmt = (format || '').toUpperCase();
+        const dayCount = fmt === 'TEST' ? Math.max(days || 5, 1) : fmt === 'ODI' ? 1 : 0;
+        if (dayCount > 0) return [startOfDay(d), startOfDay(d) + dayCount * DAY];
+        const windowMs = fmt === 'T10' ? 2 * HOUR : fmt === 'T20' ? 3.5 * HOUR : HOUR;
+        return [d.getTime(), d.getTime() + windowMs];
+      };
+      const [mineStart, mineEnd] = spanFor(scheduledAt, matchType, testDays);
+      const when = (d: Date) =>
+        `${d.toLocaleDateString()} ${formatTimeLabel(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`)}`;
+
       const myTeams = [fixture.home_team?.id, fixture.away_team?.id].filter(Boolean);
       const groundName = grounds.find((g) => g.id === selectedGroundId)?.name || 'this ground';
       const found: string[] = [];
-      for (const other of allFixtures) {
-        if (other.id === fixture.id || !other.scheduled_date || !sameDay(other.scheduled_date)) continue;
-        const otherName = `Match ${other.match_number} (${other.home_team?.name || 'TBD'} vs ${other.away_team?.name || 'TBD'})`;
+      const groundClashes: string[] = [];
+
+      // Matches of this tournament plus every other tournament, so a ground can't be
+      // double-booked across tournaments either.
+      type Candidate = { f: Fixture; format?: string; days?: number | null; tournamentName?: string };
+      const candidates: Candidate[] = allFixtures.map((f) => ({ f, format: matchType, days: testDays }));
+      setSubmitting(true);
+      try {
+        const base = process.env.NEXT_PUBLIC_Backend_URL;
+        const listRes = await fetch(`${base}/api/v1/tournaments?per_page=100`, { credentials: 'include' });
+        if (listRes.ok) {
+          const list: Array<{ id: string; name?: string; match_type?: string; test_days?: number | null }> =
+            (await listRes.json())?.data || [];
+          await Promise.all(
+            list
+              .filter((t) => t.id !== tournamentId)
+              .map(async (t) => {
+                try {
+                  const res = await fetch(`${base}/api/v1/tournaments/${t.id}/matches`, { credentials: 'include' });
+                  if (!res.ok) return;
+                  const data = await res.json();
+                  const fx: Fixture[] = Array.isArray(data) ? data : data?.matches || [];
+                  fx.forEach((f) => candidates.push({ f, format: t.match_type, days: t.test_days, tournamentName: t.name }));
+                } catch (e) {
+                  log.warn('could not load other tournament fixtures', { id: t.id, e });
+                }
+              })
+          );
+        } else {
+          log.warn('could not list tournaments for cross-tournament clash check', { status: listRes.status });
+        }
+      } catch (e) {
+        log.warn('cross-tournament clash check skipped', e);
+      }
+      setSubmitting(false);
+
+      for (const { f: other, format, days, tournamentName } of candidates) {
+        if (other.id === fixture.id || !other.scheduled_date) continue;
+        const otherDate = new Date(other.scheduled_date);
+        if (isNaN(otherDate.getTime())) continue;
+        const otherName = `Match ${other.match_number} (${other.home_team?.name || 'TBD'} vs ${other.away_team?.name || 'TBD'})${tournamentName ? ` of ${tournamentName}` : ''}`;
+        const sameGround = other.venue === selectedGroundId || other.venue === groundName;
+        if (sameGround) {
+          const [oStart, oEnd] = spanFor(otherDate, format, days);
+          if (mineStart < oEnd && oStart < mineEnd) {
+            groundClashes.push(`${otherName} at ${when(otherDate)}`);
+            continue;
+          }
+        }
+        if (tournamentName || !sameDay(other.scheduled_date)) continue;
         const shared = [other.home_team, other.away_team].filter((t) => t && myTeams.includes(t.id));
-        const sameGround = other.venue === selectedGroundId;
         if (shared.length > 0) {
           found.push(
-            `${shared.map((t) => t!.name).join(' & ')} already play${shared.length === 1 ? 's' : ''} on this day in ${otherName}${sameGround ? ` at ${groundName}` : ''}.`
+            `${shared.map((t) => t!.name).join(' & ')} already play${shared.length === 1 ? 's' : ''} on this day in ${otherName}.`
           );
-        } else if (sameGround) {
-          found.push(`${groundName} is already used on this day by ${otherName}.`);
         }
       }
+      if (groundClashes.length > 0) {
+        const msg = `On this date, time and ground (${groundName}) a match is already scheduled: ${groundClashes.join('; ')}.`;
+        log.warn('ground clash', groundClashes);
+        setClashPopup(msg);
+        return;
+      }
       if (found.length > 0) {
+        log.warn('schedule conflicts', found);
         setConflicts(found);
         return;
       }
@@ -192,50 +288,51 @@ export default function ScheduleMatchModal({
       // up as a UUID instead of a name is a separate backend bug (it copies
       // this value verbatim rather than resolving it) that can't be worked
       // around from here without breaking this endpoint; send the real id.
+      const patchBody = {
+        scheduled_date: scheduledIso,
+        venue: grounds.find((g) => g.id === selectedGroundId)?.name || 'Unknown Ground',
+        venue_id: selectedGroundId,
+      };
+      log.info('PATCH schedule', { tournamentId, fixtureId: fixture.id, patchBody });
       const scheduleResponse = await fetch(
         `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${tournamentId}/matches/${fixture.id}`,
         {
           method: 'PATCH',
           credentials: 'include',
-          headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            scheduled_date: scheduledIso,
-            venue: grounds.find((g) => g.id === selectedGroundId)?.name || 'Unknown Ground',
-            venue_id: selectedGroundId,
-          }),
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(patchBody),
         }
       );
 
+      log.info('schedule response', { status: scheduleResponse.status, ok: scheduleResponse.ok });
       if (!scheduleResponse.ok) {
         const errorData = await scheduleResponse.json().catch(() => null);
-        setError(errorData?.message || 'Failed to schedule match');
+        log.error('schedule failed', { status: scheduleResponse.status, errorData });
+        // Validation errors may come back as a string, an array of strings, or an `errors`/`details` list.
+        const raw = errorData?.message ?? errorData?.error ?? errorData?.errors ?? errorData?.details;
+        const detail = Array.isArray(raw)
+          ? raw.map((r: unknown) => (typeof r === 'string' ? r : JSON.stringify(r))).join('; ')
+          : typeof raw === 'string'
+            ? raw
+            : raw
+              ? JSON.stringify(raw)
+              : '';
+        setError(detail || `Failed to schedule match (HTTP ${scheduleResponse.status})`);
         setSubmitting(false);
         return;
       }
 
-      // Create/link the core-API admin match record so the existing
-      // /matches/tournament/:id-backed list keeps working unmodified.
-      if (!isEdit) {
-        await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/matches`, {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            name: `${fixture.home_team?.name || 'TBD'} vs ${fixture.away_team?.name || 'TBD'}`,
-            date: scheduledIso,
-            tournament_id: tournamentId,
-            ground_id: selectedGroundId,
-            scoring_match_id: fixture.id,
-          }),
-        });
-      }
+      // The PATCH above is the whole save: the merged backend stores the schedule on the
+      // fixture itself. The old extra POST /matches (core-API admin match record) no longer
+      // exists on the new backend (404) and nothing reads that record any more, so it was removed.
 
+      log.info('schedule saved');
       onScheduled();
       resetAndClose();
       setWasEdit(isEdit);
       setShowSuccess(true);
     } catch (err) {
-      console.error('Error scheduling match:', err);
+      log.error('network/unexpected error while scheduling match', err);
       setError('Network error. Failed to schedule match');
     } finally {
       setSubmitting(false);
@@ -448,6 +545,7 @@ export default function ScheduleMatchModal({
       </div>
     </div>
     {successModal}
+    {clashModal}
     </>
   );
 }

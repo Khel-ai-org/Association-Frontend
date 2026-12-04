@@ -269,7 +269,7 @@ export default function GenerateFixtureModal({
         {
           method: 'POST',
           credentials: 'include',
-          headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
         }
       );

@@ -155,7 +155,7 @@ const toggleFullscreen = () => {
       const res = await fetch(
         `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/matches/${matchId}/ball-details/${ballId}`,
         { credentials: 'include',
-          headers: { "ngrok-skip-browser-warning": "true" },
+          headers: {},
         }
       );
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -317,7 +317,7 @@ const saveNotes = async (camera: string, notes: { text: string; x: number; y: nu
     `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/matches/${matchId}/ball-videos/${notesVideoRowId}/notes/${camera}`,
     { credentials: 'include',
       method: "PUT",
-      headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "true" },
+      headers: { "Content-Type": "application/json",},
       body: JSON.stringify({ notes }),
     }
   );

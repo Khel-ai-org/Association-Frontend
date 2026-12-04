@@ -41,6 +41,15 @@ const emptyFormData = {
   endDate: '',
 };
 
+// A scheduled timestamp → the local calendar day "YYYY-MM-DD" (same basis the schedule modal uses
+// when it checks a match date against the tournament's dates).
+const toLocalDay = (iso: string): string => {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+
 // An ISO timestamp (or already-plain date) → the "YYYY-MM-DD" shape
 // `<input type="date">` needs.
 const toDateInputValue = (value?: string | null): string => {
@@ -61,6 +70,9 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
   const [isMatchTypeDropdownOpen, setIsMatchTypeDropdownOpen] = useState(false);
   const matchTypeDropdownRef = useRef<HTMLDivElement>(null);
   const [fixturesExist, setFixturesExist] = useState(false);
+  // Local dates (YYYY-MM-DD) of the matches that already have a scheduled date — the tournament's
+  // start/end dates can't be moved past them.
+  const [scheduledDays, setScheduledDays] = useState<string[]>([]);
   const [isTournamentTypeDropdownOpen, setIsTournamentTypeDropdownOpen] = useState(false);
   const tournamentTypeDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -110,7 +122,7 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
           `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${tournamentId}/matches`,
           { credentials: 'include',
             method: 'GET',
-            headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json' },
           }
         );
         if (response.ok) {
@@ -118,6 +130,14 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
           const list = Array.isArray(data) ? data : data?.matches || [];
           log.debug('fixtures check', { count: list.length });
           setFixturesExist(list.length > 0);
+          const days: string[] = list
+            .map((m: { scheduled_date?: string | null }) => m?.scheduled_date)
+            .filter((d: string | null | undefined): d is string => !!d)
+            .map((d: string) => toLocalDay(d))
+            .filter(Boolean)
+            .sort();
+          log.debug('scheduled match days', { count: days.length, first: days[0], last: days[days.length - 1] });
+          setScheduledDays(days);
         }
       } catch (error) {
         console.error('Error checking existing fixtures:', error);
@@ -173,6 +193,7 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
     setIsMatchTypeDropdownOpen(false);
     setIsTournamentTypeDropdownOpen(false);
     setFixturesExist(false);
+    setScheduledDays([]);
     onClose();
   };
 
@@ -211,6 +232,24 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
     if (formData.startDate && formData.endDate) {
       if (new Date(formData.endDate) <= new Date(formData.startDate)) {
         newErrors.endDate = 'End date must be after start date';
+      }
+    }
+
+    // The tournament's dates can't be moved so that already-scheduled matches fall outside them.
+    const fmt = (d: string) => d.split('-').reverse().join('/');
+    if (scheduledDays.length > 0) {
+      if (formData.startDate && !newErrors.startDate) {
+        const before = scheduledDays.filter((d) => d < formData.startDate);
+        if (before.length > 0) {
+          newErrors.startDate = `${before.length} scheduled match${before.length === 1 ? ' is' : 'es are'} before this date (first on ${fmt(before[0])}). Choose ${fmt(before[0])} or earlier, or reschedule the match${before.length === 1 ? '' : 'es'} first.`;
+        }
+      }
+      if (formData.endDate && !newErrors.endDate) {
+        const after = scheduledDays.filter((d) => d > formData.endDate);
+        if (after.length > 0) {
+          const last = after[after.length - 1];
+          newErrors.endDate = `${after.length} scheduled match${after.length === 1 ? ' is' : 'es are'} after this date (last on ${fmt(last)}). Choose ${fmt(last)} or later, or reschedule the match${after.length === 1 ? '' : 'es'} first.`;
+        }
       }
     }
 

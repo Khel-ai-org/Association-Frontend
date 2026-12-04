@@ -7,6 +7,7 @@ import Link from 'next/link';
 import Notifications from './Notification';
 import { io, Socket } from 'socket.io-client';
 import { shareTokenWithDesktopApp } from "@/lib/desktopAuth";
+import { isNgrokBackend } from "@/lib/backendFetch";
 
 // Define User Interface based on your backend
 interface UserData {
@@ -92,7 +93,8 @@ const socketRef = useRef<Socket | null>(null);
   
   socketRef.current = io(process.env.NEXT_PUBLIC_Backend_URL || "http://localhost:5701", {
     withCredentials: true,
-    extraHeaders: { "ngrok-skip-browser-warning": "true" },
+    // Dev-only: ngrok tunnels need this to skip their warning page; real backends never get it.
+    ...(isNgrokBackend ? { extraHeaders: { "ngrok-skip-browser-warning": "true" } } : {}),
   });
   
   socketRef.current.emit("join", (user as any).id);

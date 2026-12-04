@@ -1,11 +1,16 @@
 // There is a single backend now, authenticated by the httpOnly session cookie.
 // Patch window.fetch once so every call to it (including the many
-// `${NEXT_PUBLIC_Backend_URL}/...` call sites) sends the cookie and
-// skips ngrok's browser-warning page. No bearer token is used.
+// `${NEXT_PUBLIC_Backend_URL}/...` call sites) sends the cookie. No bearer token is used.
+//
+// The `ngrok-skip-browser-warning` header is a dev-only workaround for ngrok tunnels
+// (it skips ngrok's interstitial page). It is added ONLY when the backend URL is an
+// ngrok host, so real deployments never send it.
 
 const BASES = [
   process.env.NEXT_PUBLIC_Backend_URL,
 ].filter((b): b is string => !!b);
+
+export const isNgrokBackend = BASES.some((b) => /ngrok/i.test(b));
 
 let installed = false;
 
@@ -20,7 +25,7 @@ export const installBackendFetch = () => {
     if (!BASES.some((base) => url.startsWith(base))) return originalFetch(input, init);
 
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-    headers.set("ngrok-skip-browser-warning", "true");
+    if (isNgrokBackend) headers.set("ngrok-skip-browser-warning", "true");
     return originalFetch(input, { ...init, credentials: init?.credentials ?? "include", headers });
   };
 };

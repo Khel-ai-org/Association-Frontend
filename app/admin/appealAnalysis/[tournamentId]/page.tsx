@@ -307,7 +307,7 @@ export default function AppealAnalysisPage() {
       const res = await fetch(
         `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${scoringTournamentId}/appeal-analysis`,
         { credentials: 'include',
-          headers: { "ngrok-skip-browser-warning": "true" },
+          headers: {},
           cache: "no-store",
         }
       );
@@ -496,7 +496,7 @@ export default function AppealAnalysisPage() {
       const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/appeal/${appealId}`, { credentials: 'include',
         method: "PATCH",
         headers: {
-          "ngrok-skip-browser-warning": "true",
+
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -545,7 +545,7 @@ export default function AppealAnalysisPage() {
       const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/appeal/${judgingAppeal.appeal_id}`, { credentials: 'include',
         method: "PATCH",
         headers: {
-          "ngrok-skip-browser-warning": "true",
+
           "Content-Type": "application/json",
         },
         body: JSON.stringify({

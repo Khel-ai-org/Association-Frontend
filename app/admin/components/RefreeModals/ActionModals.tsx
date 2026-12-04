@@ -73,7 +73,7 @@ export const RefereeActionModal: React.FC<RefereeActionModalProps> = ({
     console.log("Fetching squad template from:", targetUrl);
 
     fetch(targetUrl, { credentials: 'include',
-      headers: { "ngrok-skip-browser-warning": "true" }
+      headers: {}
     })
       .then((res) => {
         if (!res.ok) throw new Error(`No template found (Status: ${res.status})`);
@@ -409,7 +409,7 @@ export const RefereeActionModal: React.FC<RefereeActionModalProps> = ({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "ngrok-skip-browser-warning": "true",
+
         },
         body: JSON.stringify(payload),
       });
@@ -464,7 +464,7 @@ export const RefereeActionModal: React.FC<RefereeActionModalProps> = ({
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
-          "ngrok-skip-browser-warning": "true",
+
         },
         body: JSON.stringify({ suspect: suspectPayload }),
       });
@@ -509,7 +509,7 @@ export const RefereeActionModal: React.FC<RefereeActionModalProps> = ({
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
-          "ngrok-skip-browser-warning": "true",
+
         },
         body: JSON.stringify({ celebrations: [keyMomentDesc] }),
       });
@@ -595,7 +595,7 @@ export const RefereeActionModal: React.FC<RefereeActionModalProps> = ({
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
-          'ngrok-skip-browser-warning': 'true'
+
         },
         body: JSON.stringify(payload),
       });

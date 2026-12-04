@@ -48,9 +48,12 @@ const BOWLING_TYPES = [
 ];
 const BOWLING_REQUIRED_ROLES = ['bowler', 'batting all rounder', 'bowling all rounder', 'all rounder'];
 const SQUAD_SIZE = 11;
+// Saving a squad can be slow under load: hint after SAVE_SLOW_MS, give up after SAVE_TIMEOUT_MS.
+const SAVE_SLOW_MS = 8_000;
+const SAVE_TIMEOUT_MS = 60_000;
 
 const SCORING_API = process.env.NEXT_PUBLIC_Backend_URL;
-const HEADERS = { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' };
+const HEADERS = { 'Content-Type': 'application/json' };
 
 const emptyPlayer = (): SquadPlayer => ({ name: '', role: '', battingHand: '', bowlingType: '' });
 
@@ -195,6 +198,8 @@ export default function TeamSquadPage({ tournamentId, teamId }: TeamSquadPagePro
   const [kcaPlayers, setKcaPlayers] = useState<KcaPlayer[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  // True once a save has been running for a while — the server can be slow under load.
+  const [saveSlow, setSaveSlow] = useState(false);
   const [error, setError] = useState('');
   const [showSuccess, setShowSuccess] = useState(false);
 
@@ -207,10 +212,23 @@ export default function TeamSquadPage({ tournamentId, teamId }: TeamSquadPagePro
   useEffect(() => {
     const load = async () => {
       try {
-        const res = await fetch(`${SCORING_API}/api/v1/kca/players?limit=1000`, { headers: HEADERS, credentials: 'include' });
-        if (!res.ok) return;
-        const data = await res.json();
-        const list = Array.isArray(data) ? data : data?.players || data?.data || [];
+        // The API may cap `limit` below what we ask for, so keep requesting pages
+        // until one comes back with nothing new — otherwise only the first page
+        // of players would ever be selectable.
+        const PAGE = 100;
+        const list: any[] = [];
+        const seen = new Set<string>();
+        for (let page = 1; page <= 100; page++) {
+          const res = await fetch(`${SCORING_API}/api/v1/kca/players?page=${page}&limit=${PAGE}`, { headers: HEADERS, credentials: 'include' });
+          if (!res.ok) break;
+          const data = await res.json();
+          const batch: any[] = Array.isArray(data) ? data : data?.players || data?.data || data?.items || [];
+          const fresh = batch.filter((p) => p?.id && !seen.has(p.id));
+          fresh.forEach((p) => seen.add(p.id));
+          list.push(...fresh);
+          // Empty / repeated page = no more pages (also covers APIs that ignore `page`).
+          if (fresh.length === 0 || batch.length < Math.min(PAGE, 10)) break;
+        }
         setKcaPlayers(
           list.map((p: any) => ({
             id: p.id,
@@ -337,7 +355,13 @@ export default function TeamSquadPage({ tournamentId, teamId }: TeamSquadPagePro
     }
 
     setSaving(true);
+    setSaveSlow(false);
     setError('');
+    // Show a "still working" hint after a few seconds, and stop waiting after a minute
+    // instead of hanging with a disabled button.
+    const slowTimer = setTimeout(() => setSaveSlow(true), SAVE_SLOW_MS);
+    const controller = new AbortController();
+    const abortTimer = setTimeout(() => controller.abort(), SAVE_TIMEOUT_MS);
     try {
       const payload = {
         name: teamName,
@@ -363,6 +387,7 @@ export default function TeamSquadPage({ tournamentId, teamId }: TeamSquadPagePro
         credentials: 'include',
         headers: HEADERS,
         body: JSON.stringify(payload),
+        signal: controller.signal,
       });
       if (!res.ok) {
         const errData = await res.json().catch(() => null);
@@ -374,8 +399,11 @@ export default function TeamSquadPage({ tournamentId, teamId }: TeamSquadPagePro
       setShowSuccess(true);
     } catch (err) {
       console.error('Error saving squad:', err);
-      setError(friendlyError('failed to fetch'));
+      setError(friendlyError(controller.signal.aborted ? 'request timed out' : 'failed to fetch'));
     } finally {
+      clearTimeout(slowTimer);
+      clearTimeout(abortTimer);
+      setSaveSlow(false);
       setSaving(false);
     }
   };
@@ -403,13 +431,16 @@ export default function TeamSquadPage({ tournamentId, teamId }: TeamSquadPagePro
         <h1 className="text-2xl font-bold text-slate-900">{teamName} Squad</h1>
         <div className="flex items-center gap-4 min-w-0">
           {error && <p className="text-red-500 text-sm font-medium text-right">{error}</p>}
+          {saving && saveSlow && (
+            <p className="text-amber-600 text-sm font-medium text-right">Still saving… the server is slow, please don&apos;t click again.</p>
+          )}
           <button
             onClick={handleSave}
             disabled={saving}
             className="flex items-center gap-2 shrink-0 bg-[#0F1117] hover:bg-slate-800 text-white px-6 py-2.5 rounded-xl font-bold text-sm transition-colors disabled:opacity-50 cursor-pointer"
           >
             <Save className="w-4 h-4" />
-            {saving ? 'Saving...' : 'Save Squad'}
+            {saving ? (saveSlow ? 'Still saving...' : 'Saving...') : 'Save Squad'}
           </button>
         </div>
       </div>
@@ -508,9 +539,15 @@ export default function TeamSquadPage({ tournamentId, teamId }: TeamSquadPagePro
                         value={p.id || ''}
                         placeholder="Select Player"
                         // Players already in this squad are left out of the list.
-                        options={kcaPlayers
-                          .filter((k) => k.id === p.id || !takenIds.includes(k.id))
-                          .map((k) => ({ value: k.id, label: k.name }))}
+                        // The row's own saved player is always present (with its saved name),
+                        // even if the master list hasn't loaded or doesn't include them —
+                        // otherwise the dropdown would show the raw id.
+                        options={[
+                          ...(p.id && !kcaPlayers.some((k) => k.id === p.id) ? [{ value: p.id, label: p.name || 'Unknown player' }] : []),
+                          ...kcaPlayers
+                            .filter((k) => k.id === p.id || !takenIds.includes(k.id))
+                            .map((k) => ({ value: k.id, label: k.name })),
+                        ]}
                         onChange={(id) => selectPlayer(index, id)}
                       />
                     </td>

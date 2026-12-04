@@ -85,7 +85,7 @@ export default function ProfileForm({ onComplete, onPendingApproval }: ProfileFo
         const response = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/user/me`, {
           method: 'GET',
           credentials: 'include',
-          headers: { "ngrok-skip-browser-warning": "true" },
+          headers: {},
         });
 
         if (response.ok) {
@@ -222,7 +222,7 @@ export default function ProfileForm({ onComplete, onPendingApproval }: ProfileFo
         method: 'PUT',
         body: data,
         credentials: 'include',
-        headers: { "ngrok-skip-browser-warning": "true" },
+        headers: {},
       });
 
       const result = await response.json();

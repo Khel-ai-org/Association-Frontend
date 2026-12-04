@@ -12,6 +12,11 @@ import { createLogger } from '@/app/utils/logger';
 
 const log = createLogger('Players');
 
+// Registration can be slow under load: show a "still working" hint after this long,
+// and stop waiting after the timeout.
+const REGISTER_SLOW_MS = 8_000;
+const REGISTER_TIMEOUT_MS = 60_000;
+
 interface Player {
   id: string;
   firstName?: string;
@@ -117,6 +122,9 @@ const sanitizeToE164 = (phone: string | undefined) => {
   return cleaned;
 };
 
+// Names may contain alphabets only (any language) — everything else is dropped as the user types.
+const lettersOnly = (v: string) => v.replace(/[^\p{L}]/gu, '');
+
 const ActivePlayers = () => {
   const router = useRouter();
   const [currentPage, setCurrentPage] = useState(1);
@@ -151,6 +159,8 @@ const ActivePlayers = () => {
   const [registerForm, setRegisterForm] = useState(initialRegisterForm);
   const [registerErrors, setRegisterErrors] = useState<Record<string, string>>({});
   const [registerSubmitting, setRegisterSubmitting] = useState(false);
+  // True once a registration request has been running for a while (see handleRegisterSubmit).
+  const [registerSlow, setRegisterSlow] = useState(false);
 
   // Edit Player form state
   const [editForm, setEditForm] = useState(initialEditForm);
@@ -230,7 +240,7 @@ const ActivePlayers = () => {
       const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/kca/players?${params.toString()}`,
       {
         credentials: 'include', headers: {
-          "ngrok-skip-browser-warning": "true"
+
         }
       });
       const data = await res.json();
@@ -267,7 +277,7 @@ const ActivePlayers = () => {
       const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/kca/players?limit=1000`,
       {
         credentials: 'include', headers: {
-          "ngrok-skip-browser-warning": "true"
+
         }
       });
       const data = await res.json();
@@ -283,7 +293,7 @@ const ActivePlayers = () => {
   const fetchSeasons = async () => {
     try {
       const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/kca/seasons`, {
-        credentials: 'include', headers: { "ngrok-skip-browser-warning": "true" }
+        credentials: 'include', headers: {}
       });
       const data = await res.json();
       const resolvedList = data?.data || data;
@@ -306,7 +316,7 @@ const ActivePlayers = () => {
     if (!seasonId) return;
     try {
       const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/kca/dashboard/${seasonId}`, {
-        credentials: 'include', headers: { "ngrok-skip-browser-warning": "true" }
+        credentials: 'include', headers: {}
       });
       if (res.ok) {
         const data = await res.json();
@@ -331,7 +341,7 @@ const ActivePlayers = () => {
   const fetchDistricts = async () => {
     try {
       const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/kca/districts`, {
-        credentials: 'include', headers: { "ngrok-skip-browser-warning": "true" }
+        credentials: 'include', headers: {}
       });
       const data = await res.json();
       const resolvedList = data?.data || data;
@@ -347,7 +357,7 @@ const ActivePlayers = () => {
         ? `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/kca/clubs?districtId=${districtId}`
         : `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/kca/clubs`;
       const res = await fetch(url, {
-        credentials: 'include', headers: { "ngrok-skip-browser-warning": "true" }
+        credentials: 'include', headers: {}
       });
       const data = await res.json();
       const resolvedList = data?.data || data;
@@ -360,7 +370,7 @@ const ActivePlayers = () => {
   const fetchRegisterClubs = async (districtId: string) => {
     try {
       const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/kca/clubs?districtId=${districtId}`, {
-        credentials: 'include', headers: { "ngrok-skip-browser-warning": "true" }
+        credentials: 'include', headers: {}
       });
       const data = await res.json();
       const resolvedList = data?.data || data;
@@ -412,7 +422,7 @@ const ActivePlayers = () => {
         method: 'POST',
         credentials: 'include', headers: {
           'Content-Type': 'application/json',
-          "ngrok-skip-browser-warning": "true"
+
         },
         body: JSON.stringify({
           playerId: selectedPlayer.id,
@@ -448,7 +458,7 @@ const ActivePlayers = () => {
         method: 'POST',
         credentials: 'include', headers: {
           'Content-Type': 'application/json',
-          "ngrok-skip-browser-warning": "true"
+
         },
         body: JSON.stringify({
           playerId: selectedPlayer.id,
@@ -486,7 +496,7 @@ const ActivePlayers = () => {
         method: 'POST',
         credentials: 'include', headers: {
           'Content-Type': 'application/json',
-          "ngrok-skip-browser-warning": "true"
+
         },
         body: JSON.stringify({
           playerId: selectedPlayer.id,
@@ -514,7 +524,9 @@ const ActivePlayers = () => {
   const validateRegisterForm = () => {
     const newErrors: Record<string, string> = {};
     if (!registerForm.firstName.trim()) newErrors.firstName = 'Required';
+    else if (!/^\p{L}+$/u.test(registerForm.firstName.trim())) newErrors.firstName = 'Only alphabets allowed';
     if (!registerForm.lastName.trim()) newErrors.lastName = 'Required';
+    else if (!/^\p{L}+$/u.test(registerForm.lastName.trim())) newErrors.lastName = 'Only alphabets allowed';
     if (!registerForm.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(registerForm.email)) {
       newErrors.email = 'Valid email required';
     }
@@ -535,6 +547,18 @@ const ActivePlayers = () => {
     log.info('register submit started', registerForm);
     if (!validateRegisterForm()) return;
     setRegisterSubmitting(true);
+    setRegisterSlow(false);
+
+    // Registration is usually 1-2 s but can be much slower under load: tell the user it's still
+    // working after a few seconds, and give up (rather than hang) after a minute.
+    const slowTimer = setTimeout(() => {
+      log.warn('register is slow', { afterMs: REGISTER_SLOW_MS });
+      setRegisterSlow(true);
+    }, REGISTER_SLOW_MS);
+    const controller = new AbortController();
+    const abortTimer = setTimeout(() => controller.abort(), REGISTER_TIMEOUT_MS);
+    const startedAt = Date.now();
+
     try {
       const payload: any = {
         firstName: registerForm.firstName.trim(),
@@ -555,11 +579,12 @@ const ActivePlayers = () => {
         method: 'POST',
         credentials: 'include', headers: {
           'Content-Type': 'application/json',
-          "ngrok-skip-browser-warning": "true"
+
         },
         body: JSON.stringify(payload),
+        signal: controller.signal,
       });
-      log.info('register response', { status: res.status, ok: res.ok });
+      log.info('register response', { status: res.status, ok: res.ok, tookMs: Date.now() - startedAt });
       if (res.ok) {
         closeModal();
         refreshAfterAction();
@@ -570,9 +595,20 @@ const ActivePlayers = () => {
         setRegisterErrors({ submit: errData?.message || errData?.error || 'Registration failed' });
       }
     } catch (error) {
-      log.error('register network/unexpected error', error);
-      setRegisterErrors({ submit: 'Network error. Registration failed' });
+      const timedOut = controller.signal.aborted;
+      log.error('register network/unexpected error', { timedOut, tookMs: Date.now() - startedAt, error });
+      // The request produced no answer (timeout or dropped connection), so we can't know the
+      // outcome. The backend saves a player all-or-nothing, but the player may have been saved
+      // just before the connection dropped — so point the user at the list before retrying.
+      setRegisterErrors({
+        submit: timedOut
+          ? 'Registration is taking too long and was stopped. The player may not have been saved — check the players list, then try again if they are missing.'
+          : 'Connection lost before the server answered. The player may not have been saved — check the players list, then try again if they are missing.',
+      });
     } finally {
+      clearTimeout(slowTimer);
+      clearTimeout(abortTimer);
+      setRegisterSlow(false);
       setRegisterSubmitting(false);
     }
   };
@@ -580,7 +616,9 @@ const ActivePlayers = () => {
   const validateEditForm = () => {
     const newErrors: Record<string, string> = {};
     if (!editForm.firstName.trim()) newErrors.firstName = 'Required';
+    else if (!/^\p{L}+$/u.test(editForm.firstName.trim())) newErrors.firstName = 'Only alphabets allowed';
     if (!editForm.lastName.trim()) newErrors.lastName = 'Required';
+    else if (!/^\p{L}+$/u.test(editForm.lastName.trim())) newErrors.lastName = 'Only alphabets allowed';
     if (!editForm.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editForm.email)) {
       newErrors.email = 'Valid email required';
     }
@@ -612,7 +650,7 @@ const ActivePlayers = () => {
         method: 'PATCH',
         credentials: 'include', headers: {
           'Content-Type': 'application/json',
-          "ngrok-skip-browser-warning": "true"
+
         },
         body: JSON.stringify(payload),
       });
@@ -1220,7 +1258,7 @@ const ActivePlayers = () => {
                   <input
                     type="text"
                     value={registerForm.firstName}
-                    onChange={(e) => setRegisterForm({ ...registerForm, firstName: e.target.value })}
+                    onChange={(e) => setRegisterForm({ ...registerForm, firstName: lettersOnly(e.target.value) })}
                     placeholder="Enter Your First Name"
                     className={`w-full p-4 bg-[#FAFBFF] border ${registerErrors.firstName ? 'border-red-400' : 'border-[#E5F0FF]'} rounded-xl text-sm text-gray-900 outline-none focus:border-[#4B70C3]`}
                   />
@@ -1231,7 +1269,7 @@ const ActivePlayers = () => {
                   <input
                     type="text"
                     value={registerForm.lastName}
-                    onChange={(e) => setRegisterForm({ ...registerForm, lastName: e.target.value })}
+                    onChange={(e) => setRegisterForm({ ...registerForm, lastName: lettersOnly(e.target.value) })}
                     placeholder="Enter Your Last Name"
                     className={`w-full p-4 bg-[#FAFBFF] border ${registerErrors.lastName ? 'border-red-400' : 'border-[#E5F0FF]'} rounded-xl text-sm text-gray-900 outline-none focus:border-[#4B70C3]`}
                   />
@@ -1465,10 +1503,13 @@ const ActivePlayers = () => {
               </div>
 
               {registerErrors.submit && <p className="text-red-500 text-sm text-center">{registerErrors.submit}</p>}
+              {registerSubmitting && registerSlow && (
+                <p className="text-amber-600 text-sm text-center">Still working… this is taking longer than usual. Please don&apos;t close this window or click again.</p>
+              )}
             </div>
 
             <button onClick={handleRegisterSubmit} disabled={registerSubmitting} className="w-full py-4 bg-black text-white rounded-xl font-bold text-sm hover:bg-[#3b5da8] transition-colors disabled:opacity-50">
-              {registerSubmitting ? "Registering..." : "Done"}
+              {registerSubmitting ? (registerSlow ? "Still registering..." : "Registering...") : "Done"}
             </button>
           </div>
         </div>
@@ -1496,7 +1537,7 @@ const ActivePlayers = () => {
                   <input
                     type="text"
                     value={editForm.firstName}
-                    onChange={(e) => setEditForm({ ...editForm, firstName: e.target.value })}
+                    onChange={(e) => setEditForm({ ...editForm, firstName: lettersOnly(e.target.value) })}
                     placeholder="Enter First Name"
                     className={`w-full p-4 bg-[#FAFBFF] border ${editErrors.firstName ? 'border-red-400' : 'border-[#E5F0FF]'} rounded-xl text-sm text-gray-900 outline-none focus:border-[#4B70C3]`}
                   />
@@ -1507,7 +1548,7 @@ const ActivePlayers = () => {
                   <input
                     type="text"
                     value={editForm.lastName}
-                    onChange={(e) => setEditForm({ ...editForm, lastName: e.target.value })}
+                    onChange={(e) => setEditForm({ ...editForm, lastName: lettersOnly(e.target.value) })}
                     placeholder="Enter Last Name"
                     className={`w-full p-4 bg-[#FAFBFF] border ${editErrors.lastName ? 'border-red-400' : 'border-[#E5F0FF]'} rounded-xl text-sm text-gray-900 outline-none focus:border-[#4B70C3]`}
                   />

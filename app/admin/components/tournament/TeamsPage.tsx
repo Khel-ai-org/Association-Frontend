@@ -1,5 +1,6 @@
 "use client";
 
+import { normalizeTeamName, teamNameError } from '@/app/utils/teamName';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Search, PlusCircle, ChevronLeft, ChevronRight, Pencil, Trash2, X } from 'lucide-react';
@@ -106,7 +107,7 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
         {
           method: 'GET',
           credentials: 'include',
-          headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json' },
         }
       );
       if (response.ok) {
@@ -133,7 +134,7 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
         {
           method: 'GET',
           credentials: 'include',
-          headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json' },
         }
       );
       if (response.ok) {
@@ -158,7 +159,7 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
         {
           method: 'GET',
           credentials: 'include',
-          headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json' },
         }
       );
       if (response.ok) {
@@ -193,9 +194,14 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
 
   const handleRenameTeam = async () => {
     if (!editingTeam) return;
-    const name = editName.trim();
+    const name = normalizeTeamName(editName);
     if (!name) {
       setTeamActionError('Team name cannot be empty.');
+      return;
+    }
+    const nameProblem = teamNameError(name);
+    if (nameProblem) {
+      setTeamActionError(nameProblem);
       return;
     }
     if (name === editingTeam.name) {
@@ -208,7 +214,7 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
       const res = await fetch(teamUrl(editingTeam), {
         method: 'PATCH',
         credentials: 'include',
-        headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name }),
       });
       if (!res.ok) {
@@ -235,7 +241,7 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
       const res = await fetch(teamUrl(deletingTeam), {
         method: 'DELETE',
         credentials: 'include',
-        headers: { 'ngrok-skip-browser-warning': 'true' },
+        headers: {},
       });
       if (!res.ok) {
         setTeamActionError(await errorFrom(res, "We couldn't delete the team. Please try again."));
@@ -299,8 +305,6 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
           <div className="hidden md:block h-8 w-[1px] bg-slate-200" />
           <div className="flex flex-wrap items-center justify-center gap-4 md:gap-6 flex-1 w-full">
             <span className="text-sm font-medium text-slate-700">{tournament.team_count} Teams</span>
-            <div className="text-slate-300 hidden sm:block">•</div>
-            <span className="text-sm font-medium text-slate-700">{tournament.location}</span>
           </div>
           <div className="hidden md:block h-8 w-[1px] bg-slate-200" />
           <div className="w-full md:flex-1 flex justify-between md:justify-end items-center gap-2 border-t md:border-t-0 pt-3 md:pt-0 border-slate-100">
@@ -538,7 +542,10 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
               autoFocus
               type="text"
               value={editName}
-              onChange={(e) => setEditName(e.target.value)}
+              onChange={(e) => {
+                setEditName(e.target.value);
+                setTeamActionError(teamNameError(e.target.value));
+              }}
               onKeyDown={(e) => e.key === 'Enter' && handleRenameTeam()}
               className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-blue-500 outline-none text-sm text-gray-700"
             />

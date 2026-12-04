@@ -36,7 +36,7 @@ const matchDetails = Array.isArray(matchData) ? matchData[0] : matchData;
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
-          "ngrok-skip-browser-warning": "true",
+
         },
         body: JSON.stringify({ mr_comments: commentText }),
       });
@@ -154,7 +154,7 @@ export const MrJudgementModal: React.FC<MrJudgementModalProps> = ({
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
-          "ngrok-skip-browser-warning": "true",
+
         },
         body: JSON.stringify({ mr_judgement: judgement }),
       });

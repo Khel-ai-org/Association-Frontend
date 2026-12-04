@@ -19,7 +19,7 @@ function useTournamentWinner(
       try {
         const res = await fetch(
           `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${tournamentId}`,
-          { credentials: 'include', headers: { 'ngrok-skip-browser-warning': 'true', 'Content-Type': 'application/json' } }
+          { credentials: 'include', headers: { 'Content-Type': 'application/json' } }
         );
         if (!res.ok) return;
         const data = await res.json();
