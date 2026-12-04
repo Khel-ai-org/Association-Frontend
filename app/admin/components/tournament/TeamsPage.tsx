@@ -1,5 +1,6 @@
 "use client";
 
+import { normalizeTeamName, teamNameError } from '@/app/utils/teamName';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Search, PlusCircle, ChevronLeft, ChevronRight, Pencil, Trash2, X } from 'lucide-react';
@@ -193,9 +194,14 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
 
   const handleRenameTeam = async () => {
     if (!editingTeam) return;
-    const name = editName.trim();
+    const name = normalizeTeamName(editName);
     if (!name) {
       setTeamActionError('Team name cannot be empty.');
+      return;
+    }
+    const nameProblem = teamNameError(name);
+    if (nameProblem) {
+      setTeamActionError(nameProblem);
       return;
     }
     if (name === editingTeam.name) {
@@ -536,7 +542,10 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
               autoFocus
               type="text"
               value={editName}
-              onChange={(e) => setEditName(e.target.value)}
+              onChange={(e) => {
+                setEditName(e.target.value);
+                setTeamActionError(teamNameError(e.target.value));
+              }}
               onKeyDown={(e) => e.key === 'Enter' && handleRenameTeam()}
               className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-blue-500 outline-none text-sm text-gray-700"
             />

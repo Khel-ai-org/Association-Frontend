@@ -23,6 +23,9 @@ interface ScheduleMatchModalProps {
   // Re-scheduling an already scheduled match: prefills the current slot and
   // skips creating the core admin-match record again.
   isEdit?: boolean;
+  // Tournament format (T10 / T20 / ODI / TEST / CUSTOM) — decides how long a match blocks its ground.
+  matchType?: string;
+  testDays?: number | null;
 }
 
 export default function ScheduleMatchModal({
@@ -36,6 +39,8 @@ export default function ScheduleMatchModal({
   tournamentEndDate,
   allFixtures = [],
   isEdit = false,
+  matchType,
+  testDays,
 }: ScheduleMatchModalProps) {
   const [scheduleDate, setScheduleDate] = useState('');
   const [scheduleTime, setScheduleTime] = useState('');
@@ -72,6 +77,8 @@ export default function ScheduleMatchModal({
   const [wasEdit, setWasEdit] = useState(false);
   // Non-empty = a schedule clash is blocking submission; user must change the slot or cancel.
   const [conflicts, setConflicts] = useState<string[]>([]);
+  // Popup shown when the chosen ground + date/time is already taken by another match.
+  const [clashPopup, setClashPopup] = useState('');
 
   useEffect(() => {
     if (isOpen) {
@@ -109,7 +116,17 @@ export default function ScheduleMatchModal({
     />
   );
 
-  if (!isOpen || !fixture) return successModal;
+  const clashModal = (
+    <StatusModal
+      isOpen={!!clashPopup}
+      onClose={() => setClashPopup('')}
+      type="error"
+      title="Ground Already Booked"
+      message={clashPopup}
+    />
+  );
+
+  if (!isOpen || !fixture) return <>{successModal}{clashModal}</>;
 
   const resetAndClose = () => {
     setScheduleDate('');
@@ -173,21 +190,87 @@ export default function ScheduleMatchModal({
           d.getDate() === scheduledAt.getDate()
         );
       };
+      const DAY = 24 * 60 * 60 * 1000;
+      const HOUR = 60 * 60 * 1000;
+      const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+      // Time-based formats block the ground for a fixed window from the start time;
+      // ODI / TEST block whole calendar days (1 day / N days).
+      const spanFor = (d: Date, format?: string, days?: number | null): [number, number] => {
+        const fmt = (format || '').toUpperCase();
+        const dayCount = fmt === 'TEST' ? Math.max(days || 5, 1) : fmt === 'ODI' ? 1 : 0;
+        if (dayCount > 0) return [startOfDay(d), startOfDay(d) + dayCount * DAY];
+        const windowMs = fmt === 'T10' ? 2 * HOUR : fmt === 'T20' ? 3.5 * HOUR : HOUR;
+        return [d.getTime(), d.getTime() + windowMs];
+      };
+      const [mineStart, mineEnd] = spanFor(scheduledAt, matchType, testDays);
+      const when = (d: Date) =>
+        `${d.toLocaleDateString()} ${formatTimeLabel(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`)}`;
+
       const myTeams = [fixture.home_team?.id, fixture.away_team?.id].filter(Boolean);
       const groundName = grounds.find((g) => g.id === selectedGroundId)?.name || 'this ground';
       const found: string[] = [];
-      for (const other of allFixtures) {
-        if (other.id === fixture.id || !other.scheduled_date || !sameDay(other.scheduled_date)) continue;
-        const otherName = `Match ${other.match_number} (${other.home_team?.name || 'TBD'} vs ${other.away_team?.name || 'TBD'})`;
+      const groundClashes: string[] = [];
+
+      // Matches of this tournament plus every other tournament, so a ground can't be
+      // double-booked across tournaments either.
+      type Candidate = { f: Fixture; format?: string; days?: number | null; tournamentName?: string };
+      const candidates: Candidate[] = allFixtures.map((f) => ({ f, format: matchType, days: testDays }));
+      setSubmitting(true);
+      try {
+        const base = process.env.NEXT_PUBLIC_Backend_URL;
+        const listRes = await fetch(`${base}/api/v1/tournaments?per_page=100`, { credentials: 'include' });
+        if (listRes.ok) {
+          const list: Array<{ id: string; name?: string; match_type?: string; test_days?: number | null }> =
+            (await listRes.json())?.data || [];
+          await Promise.all(
+            list
+              .filter((t) => t.id !== tournamentId)
+              .map(async (t) => {
+                try {
+                  const res = await fetch(`${base}/api/v1/tournaments/${t.id}/matches`, { credentials: 'include' });
+                  if (!res.ok) return;
+                  const data = await res.json();
+                  const fx: Fixture[] = Array.isArray(data) ? data : data?.matches || [];
+                  fx.forEach((f) => candidates.push({ f, format: t.match_type, days: t.test_days, tournamentName: t.name }));
+                } catch (e) {
+                  log.warn('could not load other tournament fixtures', { id: t.id, e });
+                }
+              })
+          );
+        } else {
+          log.warn('could not list tournaments for cross-tournament clash check', { status: listRes.status });
+        }
+      } catch (e) {
+        log.warn('cross-tournament clash check skipped', e);
+      }
+      setSubmitting(false);
+
+      for (const { f: other, format, days, tournamentName } of candidates) {
+        if (other.id === fixture.id || !other.scheduled_date) continue;
+        const otherDate = new Date(other.scheduled_date);
+        if (isNaN(otherDate.getTime())) continue;
+        const otherName = `Match ${other.match_number} (${other.home_team?.name || 'TBD'} vs ${other.away_team?.name || 'TBD'})${tournamentName ? ` of ${tournamentName}` : ''}`;
+        const sameGround = other.venue === selectedGroundId || other.venue === groundName;
+        if (sameGround) {
+          const [oStart, oEnd] = spanFor(otherDate, format, days);
+          if (mineStart < oEnd && oStart < mineEnd) {
+            groundClashes.push(`${otherName} at ${when(otherDate)}`);
+            continue;
+          }
+        }
+        if (tournamentName || !sameDay(other.scheduled_date)) continue;
         const shared = [other.home_team, other.away_team].filter((t) => t && myTeams.includes(t.id));
-        const sameGround = other.venue === selectedGroundId;
         if (shared.length > 0) {
           found.push(
-            `${shared.map((t) => t!.name).join(' & ')} already play${shared.length === 1 ? 's' : ''} on this day in ${otherName}${sameGround ? ` at ${groundName}` : ''}.`
+            `${shared.map((t) => t!.name).join(' & ')} already play${shared.length === 1 ? 's' : ''} on this day in ${otherName}.`
           );
-        } else if (sameGround) {
-          found.push(`${groundName} is already used on this day by ${otherName}.`);
         }
+      }
+      if (groundClashes.length > 0) {
+        const msg = `On this date, time and ground (${groundName}) a match is already scheduled: ${groundClashes.join('; ')}.`;
+        log.warn('ground clash', groundClashes);
+        setClashPopup(msg);
+        return;
       }
       if (found.length > 0) {
         log.warn('schedule conflicts', found);
@@ -462,6 +545,7 @@ export default function ScheduleMatchModal({
       </div>
     </div>
     {successModal}
+    {clashModal}
     </>
   );
 }

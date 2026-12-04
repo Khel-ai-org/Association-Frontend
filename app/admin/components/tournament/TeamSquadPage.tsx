@@ -212,10 +212,23 @@ export default function TeamSquadPage({ tournamentId, teamId }: TeamSquadPagePro
   useEffect(() => {
     const load = async () => {
       try {
-        const res = await fetch(`${SCORING_API}/api/v1/kca/players?limit=1000`, { headers: HEADERS, credentials: 'include' });
-        if (!res.ok) return;
-        const data = await res.json();
-        const list = Array.isArray(data) ? data : data?.players || data?.data || [];
+        // The API may cap `limit` below what we ask for, so keep requesting pages
+        // until one comes back with nothing new — otherwise only the first page
+        // of players would ever be selectable.
+        const PAGE = 100;
+        const list: any[] = [];
+        const seen = new Set<string>();
+        for (let page = 1; page <= 100; page++) {
+          const res = await fetch(`${SCORING_API}/api/v1/kca/players?page=${page}&limit=${PAGE}`, { headers: HEADERS, credentials: 'include' });
+          if (!res.ok) break;
+          const data = await res.json();
+          const batch: any[] = Array.isArray(data) ? data : data?.players || data?.data || data?.items || [];
+          const fresh = batch.filter((p) => p?.id && !seen.has(p.id));
+          fresh.forEach((p) => seen.add(p.id));
+          list.push(...fresh);
+          // Empty / repeated page = no more pages (also covers APIs that ignore `page`).
+          if (fresh.length === 0 || batch.length < Math.min(PAGE, 10)) break;
+        }
         setKcaPlayers(
           list.map((p: any) => ({
             id: p.id,
@@ -526,9 +539,15 @@ export default function TeamSquadPage({ tournamentId, teamId }: TeamSquadPagePro
                         value={p.id || ''}
                         placeholder="Select Player"
                         // Players already in this squad are left out of the list.
-                        options={kcaPlayers
-                          .filter((k) => k.id === p.id || !takenIds.includes(k.id))
-                          .map((k) => ({ value: k.id, label: k.name }))}
+                        // The row's own saved player is always present (with its saved name),
+                        // even if the master list hasn't loaded or doesn't include them —
+                        // otherwise the dropdown would show the raw id.
+                        options={[
+                          ...(p.id && !kcaPlayers.some((k) => k.id === p.id) ? [{ value: p.id, label: p.name || 'Unknown player' }] : []),
+                          ...kcaPlayers
+                            .filter((k) => k.id === p.id || !takenIds.includes(k.id))
+                            .map((k) => ({ value: k.id, label: k.name })),
+                        ]}
                         onChange={(id) => selectPlayer(index, id)}
                       />
                     </td>

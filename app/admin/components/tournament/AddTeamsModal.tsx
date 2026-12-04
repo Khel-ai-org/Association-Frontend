@@ -6,6 +6,7 @@ import { X, Users, Upload, Plus, Trash2, ChevronDown, ChevronRight } from 'lucid
 import { Team } from '../../types/tournament';
 import StatusModal from '@/app/components/auth/StatusModal';
 import { createLogger } from '@/app/utils/logger';
+import { normalizeTeamName, teamNameError } from '@/app/utils/teamName';
 
 const log = createLogger('AddTeams');
 
@@ -90,7 +91,7 @@ export default function AddTeamsModal({ isOpen, onClose, tournamentId, teamCount
     const selected = ids
       .map((id) => existingTeams.find((t) => t.id === id)?.name)
       .filter((name): name is string => !!name);
-    const typed = rows.map((n) => n.trim()).filter(Boolean);
+    const typed = rows.map(normalizeTeamName).filter(Boolean);
     const seen = new Set<string>();
     return [...selected, ...typed].filter((name) => {
       const key = name.toLowerCase();
@@ -187,6 +188,12 @@ export default function AddTeamsModal({ isOpen, onClose, tournamentId, teamCount
     // De-duped, and teams already in the tournament are skipped.
     const teamNames = collectNewNames(manualRows, selectedTeamIds);
 
+    const invalid = manualRows.map((n) => teamNameError(n)).find(Boolean);
+    if (invalid) {
+      log.warn('validation failed', { reason: invalid });
+      setError(invalid);
+      return;
+    }
     if (teamNames.length === 0) {
       log.warn('validation failed', { reason: 'Add or select at least one team before submitting.' });
       setError('Add or select at least one team before submitting.');
@@ -314,12 +321,13 @@ export default function AddTeamsModal({ isOpen, onClose, tournamentId, teamCount
           {isManualOpen && (
             <div className="max-h-[200px] min-h-[60px] overflow-y-auto border border-slate-200 rounded-xl bg-white p-2.5 mt-2.5 space-y-2">
               {manualRows.map((name, i) => (
-                <div key={i} className="flex items-center gap-2">
+                <div key={i}>
+                <div className="flex items-center gap-2">
                   <input
                     ref={(el) => { manualRowRefs.current[i] = el; }}
                     type="text"
                     placeholder="Team Name"
-                    className="flex-1 px-3 py-2.5 rounded-lg border border-slate-200 focus:border-blue-500 outline-none text-sm text-gray-700"
+                    className={`flex-1 px-3 py-2.5 rounded-lg border outline-none text-sm text-gray-700 ${teamNameError(name) ? 'border-red-400' : 'border-slate-200 focus:border-blue-500'}`}
                     value={name}
                     onChange={(e) => updateManualRow(i, e.target.value)}
                     onKeyDown={(e) => {
@@ -345,6 +353,8 @@ export default function AddTeamsModal({ isOpen, onClose, tournamentId, teamCount
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
+                </div>
+                {teamNameError(name) && <p className="text-red-500 text-xs mt-1 ml-1">{teamNameError(name)}</p>}
                 </div>
               ))}
             </div>

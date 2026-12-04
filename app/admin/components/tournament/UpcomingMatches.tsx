@@ -17,6 +17,7 @@ interface TournamentDetails {
   start_date: string;
   end_date: string;
   match_type?: string;
+  test_days?: number | null;
   type?: string | null;
   grounds?: Ground[];
 }
@@ -602,6 +603,8 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
         tournamentId={tournamentId || ''}
         grounds={tournament?.grounds || []}
         allFixtures={fixtures}
+        matchType={tournament?.match_type}
+        testDays={tournament?.test_days}
         tournamentStartDate={tournament?.start_date}
         tournamentEndDate={tournament?.end_date}
         onScheduled={() => {

@@ -122,6 +122,9 @@ const sanitizeToE164 = (phone: string | undefined) => {
   return cleaned;
 };
 
+// Names may contain alphabets only (any language) — everything else is dropped as the user types.
+const lettersOnly = (v: string) => v.replace(/[^\p{L}]/gu, '');
+
 const ActivePlayers = () => {
   const router = useRouter();
   const [currentPage, setCurrentPage] = useState(1);
@@ -521,7 +524,9 @@ const ActivePlayers = () => {
   const validateRegisterForm = () => {
     const newErrors: Record<string, string> = {};
     if (!registerForm.firstName.trim()) newErrors.firstName = 'Required';
+    else if (!/^\p{L}+$/u.test(registerForm.firstName.trim())) newErrors.firstName = 'Only alphabets allowed';
     if (!registerForm.lastName.trim()) newErrors.lastName = 'Required';
+    else if (!/^\p{L}+$/u.test(registerForm.lastName.trim())) newErrors.lastName = 'Only alphabets allowed';
     if (!registerForm.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(registerForm.email)) {
       newErrors.email = 'Valid email required';
     }
@@ -611,7 +616,9 @@ const ActivePlayers = () => {
   const validateEditForm = () => {
     const newErrors: Record<string, string> = {};
     if (!editForm.firstName.trim()) newErrors.firstName = 'Required';
+    else if (!/^\p{L}+$/u.test(editForm.firstName.trim())) newErrors.firstName = 'Only alphabets allowed';
     if (!editForm.lastName.trim()) newErrors.lastName = 'Required';
+    else if (!/^\p{L}+$/u.test(editForm.lastName.trim())) newErrors.lastName = 'Only alphabets allowed';
     if (!editForm.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editForm.email)) {
       newErrors.email = 'Valid email required';
     }
@@ -1251,7 +1258,7 @@ const ActivePlayers = () => {
                   <input
                     type="text"
                     value={registerForm.firstName}
-                    onChange={(e) => setRegisterForm({ ...registerForm, firstName: e.target.value })}
+                    onChange={(e) => setRegisterForm({ ...registerForm, firstName: lettersOnly(e.target.value) })}
                     placeholder="Enter Your First Name"
                     className={`w-full p-4 bg-[#FAFBFF] border ${registerErrors.firstName ? 'border-red-400' : 'border-[#E5F0FF]'} rounded-xl text-sm text-gray-900 outline-none focus:border-[#4B70C3]`}
                   />
@@ -1262,7 +1269,7 @@ const ActivePlayers = () => {
                   <input
                     type="text"
                     value={registerForm.lastName}
-                    onChange={(e) => setRegisterForm({ ...registerForm, lastName: e.target.value })}
+                    onChange={(e) => setRegisterForm({ ...registerForm, lastName: lettersOnly(e.target.value) })}
                     placeholder="Enter Your Last Name"
                     className={`w-full p-4 bg-[#FAFBFF] border ${registerErrors.lastName ? 'border-red-400' : 'border-[#E5F0FF]'} rounded-xl text-sm text-gray-900 outline-none focus:border-[#4B70C3]`}
                   />
@@ -1530,7 +1537,7 @@ const ActivePlayers = () => {
                   <input
                     type="text"
                     value={editForm.firstName}
-                    onChange={(e) => setEditForm({ ...editForm, firstName: e.target.value })}
+                    onChange={(e) => setEditForm({ ...editForm, firstName: lettersOnly(e.target.value) })}
                     placeholder="Enter First Name"
                     className={`w-full p-4 bg-[#FAFBFF] border ${editErrors.firstName ? 'border-red-400' : 'border-[#E5F0FF]'} rounded-xl text-sm text-gray-900 outline-none focus:border-[#4B70C3]`}
                   />
@@ -1541,7 +1548,7 @@ const ActivePlayers = () => {
                   <input
                     type="text"
                     value={editForm.lastName}
-                    onChange={(e) => setEditForm({ ...editForm, lastName: e.target.value })}
+                    onChange={(e) => setEditForm({ ...editForm, lastName: lettersOnly(e.target.value) })}
                     placeholder="Enter Last Name"
                     className={`w-full p-4 bg-[#FAFBFF] border ${editErrors.lastName ? 'border-red-400' : 'border-[#E5F0FF]'} rounded-xl text-sm text-gray-900 outline-none focus:border-[#4B70C3]`}
                   />
