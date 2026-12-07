@@ -8,8 +8,10 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import * as TWEEN from '@tweenjs/tween.js';
 import { SAMPLE_WAGON_WHEEL_DATA, WagonWheelData, WagonWheelShot } from '@/lib/sampleWagonWheel';
 
-const manrope = Manrope({ subsets: ['latin'], weight: ['600', '700', '800'] });
-const inter = Inter({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800'] });
+// Variable fonts (no weight list): one font file each, which also avoids Turbopack's
+// "next/font/google queries have exactly one entry" build failure. Weights 400-800 still work.
+const manrope = Manrope({ subsets: ['latin'] });
+const inter = Inter({ subsets: ['latin'] });
 // Switzer isn't on Google Fonts. It's used if installed/loaded on the page;
 // otherwise this falls back to Inter, which is loaded above.
 const SWITZER_FONT = `Switzer, ${inter.style.fontFamily}, sans-serif`;
