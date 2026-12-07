@@ -7,7 +7,7 @@ import { Search, ChevronLeft, ChevronRight, Users, FileSpreadsheet, CalendarCloc
 import { Fixture, Ground } from '../../types/tournament';
 import ScheduleMatchModal from './ScheduleMatchModal';
 import TournamentWinner from './TournamentWinner';
-import { getTournamentLifecycleStatus, TOURNAMENT_STATUS_BADGE, formatTournamentDateRange } from '../../utils/tournamentStatus';
+import { tournamentProgress, getTournamentLifecycleStatus, TOURNAMENT_STATUS_BADGE, formatTournamentDateRange } from '../../utils/tournamentStatus';
 
 interface TournamentDetails {
   id: string;
@@ -122,19 +122,7 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
   }, [tournamentId]);
 
   // --- Progress Calculation ---
-  const calculateProgress = () => {
-    if (!tournament || !tournament.start_date || !tournament.end_date) return 0;
-    const now = new Date().getTime();
-    const start = new Date(tournament.start_date).getTime();
-    const end = new Date(tournament.end_date).getTime();
-
-    if (now < start) return 0;
-    if (now > end) return 100;
-
-    const total = end - start;
-    const elapsed = now - start;
-    return Math.round((elapsed / total) * 100);
-  };
+  const calculateProgress = () => tournamentProgress(tournament?.start_date, tournament?.end_date);
 
   // --- Fetch scoring-API fixtures (new) ---
   const fetchFixtures = async (id: string) => {

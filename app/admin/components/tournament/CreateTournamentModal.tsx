@@ -5,6 +5,7 @@ import { X, Trophy, ChevronDown, Search } from 'lucide-react';
 import { Ground } from '../../types/tournament';
 import StatusModal from '@/app/components/auth/StatusModal';
 import { createLogger } from '@/app/utils/logger';
+import { apiErrorMessage } from '@/app/utils/apiError';
 
 const log = createLogger('CreateTournament');
 
@@ -119,7 +120,7 @@ export default function CreateTournamentModal({ isOpen, onClose, onCreated }: Cr
     setIsMatchTypeDropdownOpen(false);
   };
 
-  const validateForm = () => {
+  const computeErrors = () => {
     const newErrors: Record<string, string> = {};
 
     if (!formData.name.trim()) newErrors.name = 'Tournament name is required';
@@ -148,11 +149,32 @@ export default function CreateTournamentModal({ isOpen, onClose, onCreated }: Cr
       }
     }
 
+    return newErrors;
+  };
+
+  const validateForm = () => {
+    const newErrors = computeErrors();
     if (Object.keys(newErrors).length) log.warn('validation failed', newErrors);
     else log.debug('validation passed');
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
+
+  // Once a field has shown an error, re-check it as the user edits: the message disappears the moment
+  // the value becomes valid (no need to press submit again) and updates if it is still wrong.
+  useEffect(() => {
+    setErrors((prev) => {
+      const keys = Object.keys(prev).filter((k) => k !== 'submit' && prev[k]);
+      if (keys.length === 0) return prev;
+      const fresh = computeErrors();
+      const next: Record<string, string> = {};
+      keys.forEach((k) => { if (fresh[k]) next[k] = fresh[k]; });
+      if (prev.submit) next.submit = prev.submit;
+      const same = Object.keys(next).length === Object.keys(prev).filter((k) => prev[k]).length && keys.every((k) => next[k] === prev[k]);
+      return same ? prev : next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formData]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -185,13 +207,13 @@ export default function CreateTournamentModal({ isOpen, onClose, onCreated }: Cr
         onCreated();
         setShowSuccess(true);
       } else {
-        const errorData = await response.json().catch(() => null);
-        log.error('create failed', { status: response.status, errorData });
-        setErrors({ submit: errorData?.error || errorData?.message || 'Failed to create tournament' });
+        const message = await apiErrorMessage(response, 'The tournament could not be created. Please check the details and try again.');
+        log.error('create failed', { status: response.status, message });
+        setErrors({ submit: message });
       }
     } catch (error) {
       log.error('network/unexpected error while creating tournament', error);
-      setErrors({ submit: 'Network error. Failed to create tournament' });
+      setErrors({ submit: 'Could not reach the server. Please check your internet connection and try again.' });
     } finally {
       setSubmitting(false);
     }
@@ -341,7 +363,7 @@ export default function CreateTournamentModal({ isOpen, onClose, onCreated }: Cr
                                 }))
                               }
                             />
-                            <span>
+                            <span title={`${g.name} (${g.location})`} className="min-w-0 truncate">
                               {g.name} <span className="text-slate-400 text-xs">({g.location})</span>
                             </span>
                           </label>
@@ -403,7 +425,13 @@ export default function CreateTournamentModal({ isOpen, onClose, onCreated }: Cr
                 )}
               </div>
 
-              {!formData.matchType ? null : formData.matchType === 'TEST' ? (
+              {!formData.matchType ? (
+                // Keeps the row's space reserved so the form doesn't jump when a match type is picked.
+                <div>
+                  <label className="block text-sm font-semibold text-slate-500 mb-1.5">Over per Match</label>
+                  <input type="text" disabled placeholder="Select a match type first" className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-100 text-sm text-slate-500 cursor-not-allowed" />
+                </div>
+              ) : formData.matchType === 'TEST' ? (
                 <div>
                   <label className="block text-sm font-semibold text-slate-500 mb-1.5">Test Days (1-5)<span className="text-red-500"> *</span></label>
                   <input

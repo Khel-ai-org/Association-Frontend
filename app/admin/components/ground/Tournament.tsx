@@ -5,7 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Search, ChevronLeft, ChevronRight, Users, CalendarDays } from 'lucide-react';
 import stadiumImage from '../../../../public/stadium.png'; // Ensure this path is correct
-import { tournamentStart, tournamentEnd, getTournamentLifecycleStatus, TOURNAMENT_STATUS_BADGE, formatTournamentDateRange } from '../../utils/tournamentStatus';
+import { tournamentProgress, tournamentStart, tournamentEnd, getTournamentLifecycleStatus, TOURNAMENT_STATUS_BADGE, formatTournamentDateRange } from '../../utils/tournamentStatus';
 import MatchTypeFilter from '../tournament/MatchTypeFilter';
 import TournamentWinner from '../tournament/TournamentWinner';
 
@@ -31,6 +31,7 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [matchTypeFilter, setMatchTypeFilter] = useState<string>('All');
   const [currentPage, setCurrentPage] = useState(1);
+  const [loadError, setLoadError] = useState('');
 
   const itemsPerPage = 12; // 3 rows * 4 columns
 
@@ -44,7 +45,14 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
           method: 'GET'
         });
 
-        if (response.ok) {
+        if (!response.ok) {
+          setLoadError(response.status >= 500
+            ? 'Something went wrong on our side while loading tournaments. Please try again in a moment.'
+            : 'We could not load the tournaments for this ground. Please refresh the page.');
+          return;
+        }
+        setLoadError('');
+        {
           const data = await response.json();
           const now = new Date();
 
@@ -86,6 +94,7 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
         }
       } catch (error) {
         console.error("Error fetching tournaments:", error);
+        setLoadError('Could not reach the server. Please check your internet connection and try again.');
       } finally {
         setLoading(false);
       }
@@ -103,22 +112,13 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
   }, [tournaments, searchQuery, matchTypeFilter]);
 
   // Pagination calculation
-  const totalPages = Math.ceil(filtered.length / itemsPerPage);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
   const currentItems = filtered.slice(
     (currentPage - 1) * itemsPerPage,
     currentPage * itemsPerPage
   );
 
-  const getProgress = (startStr: string, endStr: string) => {
-    const now = new Date().getTime();
-    const start = tournamentStart(startStr)?.getTime() ?? NaN;
-    const end = tournamentEnd(endStr)?.getTime() ?? NaN;
-    if (now < start) return 0;
-    if (now > end) return 100;
-    const total = end - start;
-    const elapsed = now - start;
-    return Math.round((elapsed / total) * 100);
-  };
+  const getProgress = (startStr: string, endStr: string) => tournamentProgress(startStr, endStr);
 
   return (
     <div className="w-full space-y-6">
@@ -151,6 +151,10 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {loading ? (
             <div className="col-span-full py-20 text-center text-slate-400 animate-pulse">Loading tournaments...</div>
+          ) : loadError ? (
+            <div className="col-span-full py-20 text-center border-2 border-dashed border-red-100 rounded-[24px] text-red-600 text-sm">
+              {loadError}
+            </div>
           ) : currentItems.length > 0 ? (
             currentItems.map((t) => {
               const lifecycleStatus = getTournamentLifecycleStatus(t.start_date, t.end_date);
@@ -222,7 +226,9 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
             })
           ) : (
             <div className="col-span-full py-20 text-center border-2 border-dashed border-gray-100 rounded-[24px] text-slate-400">
-              No tournaments found.
+              {tournaments.length === 0
+                ? 'No tournaments have been scheduled at this ground yet.'
+                : 'No tournaments match your search or filter.'}
             </div>
           )}
         </div>
@@ -232,7 +238,7 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
       
         <div className="flex items-center justify-center gap-2">
           <button
-            disabled={currentPage === 1}
+            disabled={currentPage <= 1}
             onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
             className="flex items-center gap-1 px-3 py-2 text-sm font-medium text-slate-500 bg-white border border-gray-100 rounded-md disabled:opacity-50"
           >
@@ -256,7 +262,7 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
           </div>
 
           <button
-            disabled={currentPage === totalPages}
+            disabled={currentPage >= totalPages}
             onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
             className="flex items-center gap-1 px-3 py-2 text-sm font-medium text-slate-500 bg-white border border-gray-100 rounded-md disabled:opacity-50"
           >

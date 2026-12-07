@@ -7,6 +7,7 @@ import { Team } from '../../types/tournament';
 import StatusModal from '@/app/components/auth/StatusModal';
 import { createLogger } from '@/app/utils/logger';
 import { normalizeTeamName, teamNameError } from '@/app/utils/teamName';
+import { apiErrorMessage } from '@/app/utils/apiError';
 
 const log = createLogger('AddTeams');
 
@@ -180,6 +181,19 @@ export default function AddTeamsModal({ isOpen, onClose, tournamentId, teamCount
     e.target.value = '';
   };
 
+  // A typed name that repeats an earlier row, a team picked from the list, or a team already in this tournament.
+  const duplicateMessage = (i: number): string => {
+    const key = normalizeTeamName(manualRows[i] ?? '').toLowerCase();
+    if (!key) return '';
+    if (addedNames.has(key)) return 'This team is already in the tournament';
+    const pickedNames = selectedTeamIds
+      .map((id) => existingTeams.find((t) => t.id === id)?.name?.trim().toLowerCase())
+      .filter(Boolean);
+    if (pickedNames.includes(key)) return 'You already selected this team from the list';
+    if (manualRows.slice(0, i).some((n) => normalizeTeamName(n).toLowerCase() === key)) return 'Duplicate name: this team is already entered above';
+    return '';
+  };
+
   const handleSubmit = async () => {
     log.info('submit started', { tournamentId, queued: queuedCount, remainingSlots, teamCount });
     // Manually-typed rows and imported rows both land in manualRows already;
@@ -188,6 +202,13 @@ export default function AddTeamsModal({ isOpen, onClose, tournamentId, teamCount
     // De-duped, and teams already in the tournament are skipped.
     const teamNames = collectNewNames(manualRows, selectedTeamIds);
 
+    const firstDuplicate = manualRows.findIndex((_, i) => duplicateMessage(i));
+    if (firstDuplicate !== -1) {
+      const msg = `"${normalizeTeamName(manualRows[firstDuplicate])}": ${duplicateMessage(firstDuplicate).toLowerCase()}. Remove the duplicate and try again.`;
+      log.warn('validation failed', { reason: msg });
+      setError(msg);
+      return;
+    }
     const invalid = manualRows.map((n) => teamNameError(n)).find(Boolean);
     if (invalid) {
       log.warn('validation failed', { reason: invalid });
@@ -230,13 +251,13 @@ export default function AddTeamsModal({ isOpen, onClose, tournamentId, teamCount
         resetAndClose();
         setShowSuccess(true);
       } else {
-        const errorData = await response.json().catch(() => null);
-        log.error('add teams failed', { status: response.status, errorData });
-        setError(errorData?.error || errorData?.message || 'Failed to add teams');
+        const message = await apiErrorMessage(response, 'The teams could not be added. Please check the names and try again.');
+        log.error('add teams failed', { status: response.status, message });
+        setError(message);
       }
     } catch (err) {
       log.error('network/unexpected error while adding teams', err);
-      setError('Network error. Failed to add teams');
+      setError('Could not reach the server. Please check your internet connection and try again.');
     } finally {
       setSubmitting(false);
     }
@@ -327,7 +348,7 @@ export default function AddTeamsModal({ isOpen, onClose, tournamentId, teamCount
                     ref={(el) => { manualRowRefs.current[i] = el; }}
                     type="text"
                     placeholder="Team Name"
-                    className={`flex-1 px-3 py-2.5 rounded-lg border outline-none text-sm text-gray-700 ${teamNameError(name) ? 'border-red-400' : 'border-slate-200 focus:border-blue-500'}`}
+                    className={`flex-1 px-3 py-2.5 rounded-lg border outline-none text-sm text-gray-700 ${(teamNameError(name) || duplicateMessage(i)) ? 'border-red-400' : 'border-slate-200 focus:border-blue-500'}`}
                     value={name}
                     onChange={(e) => updateManualRow(i, e.target.value)}
                     onKeyDown={(e) => {
@@ -354,7 +375,7 @@ export default function AddTeamsModal({ isOpen, onClose, tournamentId, teamCount
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
-                {teamNameError(name) && <p className="text-red-500 text-xs mt-1 ml-1">{teamNameError(name)}</p>}
+                {(teamNameError(name) || duplicateMessage(i)) && <p className="text-red-500 text-xs mt-1 ml-1">{teamNameError(name) || duplicateMessage(i)}</p>}
                 </div>
               ))}
             </div>

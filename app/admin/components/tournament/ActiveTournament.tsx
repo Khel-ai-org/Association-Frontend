@@ -8,7 +8,7 @@ import stadiumImage from '../../../../public/stadium.png';
 import { ChevronLeft, ChevronRight, PlusSquare, Edit3, CalendarDays } from 'lucide-react';
 import CreateTournamentModal from './CreateTournamentModal';
 import EditTournamentModal from './EditTournamentModal';
-import { tournamentStart, tournamentEnd, getTournamentLifecycleStatus, TOURNAMENT_STATUS_BADGE, formatTournamentDateRange } from '../../utils/tournamentStatus';
+import { tournamentProgress, tournamentStart, tournamentEnd, getTournamentLifecycleStatus, TOURNAMENT_STATUS_BADGE, formatTournamentDateRange } from '../../utils/tournamentStatus';
 import MatchTypeFilter from './MatchTypeFilter';
 import TournamentWinner from './TournamentWinner';
 
@@ -115,16 +115,7 @@ export default function ActiveTournaments() {
     currentPage * itemsPerPage
   );
 
-  const getProgress = (startStr: string, endStr: string) => {
-    const now = new Date().getTime();
-    const start = tournamentStart(startStr)?.getTime() ?? NaN;
-    const end = tournamentEnd(endStr)?.getTime() ?? NaN;
-    if (now < start) return 0;
-    if (now > end) return 100;
-    const total = end - start;
-    const elapsed = now - start;
-    return Math.round((elapsed / total) * 100);
-  };
+  const getProgress = (startStr: string, endStr: string) => tournamentProgress(startStr, endStr);
 
   if (loading) {
     return (

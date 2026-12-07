@@ -473,7 +473,7 @@ export default function ScheduleMatchModal({
                     onClick={() => setGroundDropdownOpen((prev) => !prev)}
                     className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white text-sm cursor-pointer flex justify-between items-center outline-none transition-all"
                   >
-                    <span className={selectedGroundId ? 'text-gray-700' : 'text-gray-400'}>
+                    <span className={`truncate ${selectedGroundId ? 'text-gray-700' : 'text-gray-400'}`}>
                       {selectedGroundId
                         ? (() => {
                             const g = grounds.find((g) => g.id === selectedGroundId);
@@ -492,7 +492,8 @@ export default function ScheduleMatchModal({
                             setSelectedGroundId(g.id);
                             setGroundDropdownOpen(false);
                           }}
-                          className="px-4 py-2.5 text-sm text-gray-700 hover:bg-slate-50 cursor-pointer"
+                          title={`${g.name} (${g.location})`}
+                          className="px-4 py-2.5 text-sm text-gray-700 hover:bg-slate-50 cursor-pointer truncate"
                         >
                           {g.name} ({g.location})
                         </div>

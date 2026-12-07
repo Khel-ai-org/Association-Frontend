@@ -165,9 +165,16 @@ const handleMarkAllRead = async () => {
   }
 };
 
+  // A match's detail page lives under /admin/ground/matchdetail but belongs to Tournaments, not Grounds.
+  const isLinkActive = (link: { path: string; extraActivePaths?: string[] }) => {
+    if (link.path === "/admin/dashboard") return pathname === link.path;
+    if (link.path === "/admin/ground" && pathname.startsWith("/admin/ground/matchdetail")) return false;
+    return [link.path, ...(link.extraActivePaths ?? [])].some((p) => pathname.startsWith(p));
+  };
+
   const navLinks: { name: string; path: string; extraActivePaths?: string[] }[] = [
     { name: "Home", path: "/admin/dashboard" },
-    { name: "Tournaments", path: "/admin/tournament", extraActivePaths: ["/admin/appealAnalysis"] },
+    { name: "Tournaments", path: "/admin/tournament", extraActivePaths: ["/admin/appealAnalysis", "/admin/ground/matchdetail"] },
     { name: "Grounds", path: "/admin/ground" },
     {name:"Players", path:"/admin/players"},
 
@@ -199,9 +206,7 @@ const handleMarkAllRead = async () => {
           <div className="hidden lg:flex items-center gap-8 h-full">
   {navLinks.map((link) => {
     
-    const isActive = link.path === "/admin/dashboard" 
-      ? pathname === link.path 
-      : [link.path, ...(link.extraActivePaths ?? [])].some((p) => pathname.startsWith(p));
+    const isActive = isLinkActive(link);
 
     return (
       <Link key={link.name} href={link.path} className="relative h-full flex items-center group">
@@ -325,9 +330,7 @@ const handleMarkAllRead = async () => {
             <div className="flex flex-col gap-2">
               {/* Inside Mobile Navigation Links */}
 {navLinks.map((link) => {
-  const isActive = link.path === "/admin/dashboard" 
-    ? pathname === link.path 
-    : [link.path, ...(link.extraActivePaths ?? [])].some((p) => pathname.startsWith(p));
+  const isActive = isLinkActive(link);
 
   return (
     <Link 

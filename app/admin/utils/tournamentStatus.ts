@@ -30,6 +30,18 @@ export function getTournamentLifecycleStatus(startDate?: string | null, endDate?
   return 'COMPLETED';
 }
 
+// % of the tournament's days that have passed. One shared formula so every screen shows the same number
+// (start = 00:00 on the first day, end = 23:59:59 on the last day; 100 only once the end has passed).
+export function tournamentProgress(startDate?: string | null, endDate?: string | null): number {
+  const start = tournamentStart(startDate)?.getTime();
+  const end = tournamentEnd(endDate)?.getTime();
+  if (start === undefined || end === undefined || Number.isNaN(start) || Number.isNaN(end) || end <= start) return 0;
+  const now = Date.now();
+  if (now < start) return 0;
+  if (now > end) return 100;
+  return Math.round(((now - start) / (end - start)) * 100);
+}
+
 // Tailwind classes for the badge's background+text, keyed by status.
 export const TOURNAMENT_STATUS_BADGE: Record<TournamentLifecycleStatus, string> = {
   LIVE: 'bg-red-500 text-white',

@@ -454,7 +454,7 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
                                 }))
                               }
                             />
-                            <span>
+                            <span title={`${g.name} (${g.location})`} className="min-w-0 truncate">
                               {g.name} <span className="text-slate-400 text-xs">({g.location})</span>
                             </span>
                           </label>

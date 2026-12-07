@@ -524,15 +524,17 @@ const TestTimeline: React.FC<{ scorecard: MatchLikeScorecard; match?: any; curre
     const declared = Boolean(anyInn.is_declared || anyInn.declared || anyInn.status === 'declared');
     return `${runs}/${wkts}${declared ? ' d' : ''}`;
   };
-  const s1 = score(inn1) || 'In Progress', s2 = score(inn2), s3 = score(inn3), s4 = score(inn4);
+  // A scheduled match has no toss/innings yet — nothing is "in progress".
+  const notStarted = ['scheduled', 'upcoming'].includes(String(match?.status || '').toLowerCase().replace(/[\s-]+/g, '_'));
+  const s1 = score(inn1) || (notStarted ? 'Yet to start' : 'In Progress'), s2 = score(inn2), s3 = score(inn3), s4 = score(inn4);
   const cur = match?.current_inning || currentInning || (inn4 ? 4 : inn3 ? 3 : inn2 ? 2 : 1);
   const result = match?.result
     ? String(match.result).replace(match?.home_team || '', shortName(match?.home_team)).replace(match?.away_team || '', shortName(match?.away_team))
     : 'Completed';
 
   const steps = [
-    { id: 'toss', title: 'Toss', subtitle: tossText, status: 'completed' },
-    { id: 'inn1', title: '1st Innings', subtitle: s1, status: s2 || cur > 1 || completed ? 'completed' : 'active' },
+    { id: 'toss', title: 'Toss', subtitle: tossText, status: notStarted && !tossRaw ? 'upcoming' : 'completed' },
+    { id: 'inn1', title: '1st Innings', subtitle: s1, status: s2 || cur > 1 || completed ? 'completed' : notStarted ? 'upcoming' : 'active' },
     { id: 'inn2', title: '2nd Innings', subtitle: s2 || (cur === 2 ? 'In Progress' : 'Pending'), status: s3 || cur > 2 || completed ? 'completed' : cur === 2 ? 'active' : 'upcoming' },
     { id: 'inn3', title: '3rd Innings', subtitle: s3 || (cur === 3 ? 'In Progress' : 'Pending'), status: s4 || cur > 3 || completed ? 'completed' : cur === 3 ? 'active' : 'upcoming' },
     { id: 'inn4', title: '4th Innings', subtitle: s4 || (cur === 4 ? 'In Progress' : 'Pending'), status: completed ? 'completed' : cur === 4 ? 'active' : 'upcoming' },
