@@ -1,9 +1,9 @@
 // components/dashboard/LiveMatches.tsx
 "use client"
 
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import Link from 'next/link';
-import { Search } from 'lucide-react';
+import { Search, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Fixture } from '../../types/tournament';
 import { createLogger } from '@/app/utils/logger';
 
@@ -47,6 +47,10 @@ export default function LiveMatches() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState<'Live' | 'Upcoming'>('Live');
+  const [loadError, setLoadError] = useState('');
+  const scrollRef = useRef<HTMLDivElement>(null);
+  // Cards sit in a horizontal strip; arrows let the admin reach cards that are off-screen.
+  const scrollCards = (dir: 1 | -1) => scrollRef.current?.scrollBy({ left: dir * 320, behavior: 'smooth' });
 
   useEffect(() => {
     const fetchAll = async () => {
@@ -159,6 +163,7 @@ export default function LiveMatches() {
         setDashboardMatches(flattened);
       } catch (error) {
         console.error("Failed to fetch live/upcoming matches:", error);
+        setLoadError('Could not load matches. Please check your internet connection and refresh the page.');
       } finally {
         setLoading(false);
       }
@@ -169,7 +174,7 @@ export default function LiveMatches() {
   const filteredMatches = useMemo(() => {
     return dashboardMatches.filter((m) => {
       if (m.status !== activeTab) return false;
-      const searchTerm = searchQuery.toLowerCase();
+      const searchTerm = searchQuery.trim().toLowerCase();
       return (
         m.teamA.toLowerCase().includes(searchTerm) ||
         m.teamB.toLowerCase().includes(searchTerm) ||
@@ -233,7 +238,22 @@ export default function LiveMatches() {
         ))}
       </div>
 
-      <div className="overflow-x-auto scrollbar-hide py-2">
+      {loadError && (
+        <p className="mb-3 text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">{loadError}</p>
+      )}
+
+      <div className="relative">
+        {filteredMatches.length > 3 && (
+          <>
+            <button onClick={() => scrollCards(-1)} aria-label="Previous matches" className="hidden md:flex absolute -left-3 top-1/2 -translate-y-1/2 z-10 w-8 h-8 items-center justify-center rounded-full bg-white border border-slate-200 shadow hover:bg-slate-50 cursor-pointer">
+              <ChevronLeft className="w-4 h-4 text-slate-700" />
+            </button>
+            <button onClick={() => scrollCards(1)} aria-label="Next matches" className="hidden md:flex absolute -right-3 top-1/2 -translate-y-1/2 z-10 w-8 h-8 items-center justify-center rounded-full bg-white border border-slate-200 shadow hover:bg-slate-50 cursor-pointer">
+              <ChevronRight className="w-4 h-4 text-slate-700" />
+            </button>
+          </>
+        )}
+      <div ref={scrollRef} className="overflow-x-auto py-2 scroll-smooth">
         <div className="flex flex-nowrap gap-4 md:gap-6">
           {filteredMatches.map((m) => {
             const isLive = m.status === 'Live';
@@ -301,6 +321,7 @@ export default function LiveMatches() {
              </div>
           )}
         </div>
+      </div>
       </div>
     </div>
   );

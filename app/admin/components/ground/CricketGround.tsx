@@ -1,12 +1,17 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
+import { groundTextError, groundWarnings, findDuplicateGrounds, normalizeText } from '@/app/utils/groundRules';
+import GroundWarningModal from './GroundWarningModal';
+import { boundaryError, wholeNumberError, GROUND_NUMBER_VALIDATORS } from '@/app/utils/groundNumbers';
 import { PITCH_TYPES } from '../../utils/pitchTypes';
 import { Search, PlusSquare, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import StatusModal from '@/app/components/auth/StatusModal';
 import { createLogger } from '@/app/utils/logger';
+import { apiErrorMessage } from '@/app/utils/apiError';
+import { getTournamentLifecycleStatus, TOURNAMENT_STATUS_BADGE, type TournamentLifecycleStatus } from '../../utils/tournamentStatus';
 
 const log = createLogger('CreateGround');
 
@@ -35,6 +40,10 @@ export default function CricketGround({ selectedGroundId }: CricketGroundProps) 
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [showSuccess, setShowSuccess] = useState(false);
+  // Friendly popup for any failed action / failed load.
+  const [errorInfo, setErrorInfo] = useState<{ title: string; message: string } | null>(null);
+  // Real status per ground (from its tournaments): LIVE > UPCOMING > COMPLETED, or none when nothing is scheduled.
+  const [groundStatus, setGroundStatus] = useState<Record<string, TournamentLifecycleStatus | 'NONE'>>({});
 
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
@@ -53,7 +62,12 @@ export default function CricketGround({ selectedGroundId }: CricketGroundProps) 
   });
 
   // Digits only (no minus, dot or letters) and no leading zeros, so 0 and negative values can't be typed.
-  const digitsOnly = (v: string) => v.replace(/\D/g, '').replace(/^0+/, '');
+
+  // Keep what the user typed; just show/clear the inline message for that field.
+  const onNumberChange = (field: keyof typeof GROUND_NUMBER_VALIDATORS, value: string) => {
+    setFormData((prev: any) => ({ ...prev, [field]: value }));
+    setErrors((prev) => ({ ...prev, [field]: value.trim() ? GROUND_NUMBER_VALIDATORS[field](value) : '' }));
+  };
 
   const validateForm = () => {
     const newErrors: Record<string, string> = {};
@@ -62,11 +76,19 @@ export default function CricketGround({ selectedGroundId }: CricketGroundProps) 
 
     //if (!formData.name.trim() || !alphaRegex.test(formData.name)) newErrors.name = "For Valid name letters,spaces is required";
     //if (!formData.location.trim() || !alphaRegex.test(formData.location)) newErrors.location = "Valid location letters, spaces is required";
+    const nameErr = groundTextError(formData.name, 'Ground name');
+    if (nameErr) newErrors.name = nameErr;
+    const locErr = groundTextError(formData.location, 'Location');
+    if (locErr) newErrors.location = locErr;
+    // Same name + location (ignoring case/extra spaces) is a duplicate and is blocked.
+    if (!nameErr && !locErr && findDuplicateGrounds(grounds, formData.name, formData.location).exact) {
+      newErrors.name = 'A ground with this name and location already exists';
+    }
     if (!formData.pitchType) newErrors.pitchType = "Pitch Type is required";
-    if (!formData.straightBoundary || !numberRegex.test(formData.straightBoundary)) newErrors.straightBoundary = "Enter a number greater than 0";
-    if (!formData.sideBoundary || !numberRegex.test(formData.sideBoundary)) newErrors.sideBoundary = "Enter a number greater than 0";
-    if (!formData.numberOfPitches || !numberRegex.test(formData.numberOfPitches)) newErrors.numberOfPitches = "Enter a number greater than 0";
-    if (!formData.groundCapacity || !numberRegex.test(formData.groundCapacity)) newErrors.groundCapacity = "Enter a number greater than 0";
+    { const e = boundaryError(String(formData.straightBoundary)); if (e) newErrors.straightBoundary = e; }
+    { const e = boundaryError(String(formData.sideBoundary)); if (e) newErrors.sideBoundary = e; }
+    { const e = wholeNumberError(String(formData.numberOfPitches)); if (e) newErrors.numberOfPitches = e; }
+    { const e = wholeNumberError(String(formData.groundCapacity)); if (e) newErrors.groundCapacity = e; }
 
     if (Object.keys(newErrors).length) log.warn('validation failed', newErrors);
     else log.debug('validation passed');
@@ -85,9 +107,12 @@ export default function CricketGround({ selectedGroundId }: CricketGroundProps) 
       if (response.ok) {
         const data: Ground[] = await response.json();
         setGrounds(data);
+      } else {
+        setErrorInfo({ title: 'Could not load grounds', message: await apiErrorMessage(response, 'We could not load the grounds list. Please refresh the page.') });
       }
     } catch (error) {
       console.error("Error fetching grounds:", error);
+      setErrorInfo({ title: 'Could not load grounds', message: await apiErrorMessage(null, '') });
     } finally {
       setLoading(false);
     }
@@ -97,10 +122,26 @@ export default function CricketGround({ selectedGroundId }: CricketGroundProps) 
     fetchGrounds();
   }, []);
 
-  const handleCreateGround = async (e: React.FormEvent) => {
+  // "Looks unusual — save anyway?" messages waiting for the user's confirmation.
+  const [pendingWarnings, setPendingWarnings] = useState<string[]>([]);
+
+  const handleCreateGround = (e: React.FormEvent) => {
     e.preventDefault();
     log.info('submit started', formData);
     if (!validateForm()) return;
+    const warnings = groundWarnings(formData);
+    // Same name in another location is allowed, but worth a heads-up.
+    const dup = findDuplicateGrounds(grounds, formData.name, formData.location).nameOnly;
+    if (dup) warnings.push(`Another ground is already named "${dup.name}" (${dup.location}). Is this a different ground?`);
+    if (warnings.length > 0) {
+      setPendingWarnings(warnings);
+      return;
+    }
+    void createGround();
+  };
+
+  const createGround = async () => {
+    setPendingWarnings([]);
     try {
       const response = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/ground`, {
         method: 'POST',
@@ -108,6 +149,8 @@ export default function CricketGround({ selectedGroundId }: CricketGroundProps) 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...formData,
+          name: normalizeText(formData.name),
+          location: normalizeText(formData.location),
           numberOfPitches: Number(formData.numberOfPitches),
           groundCapacity: Number(formData.groundCapacity),
         }),
@@ -115,10 +158,12 @@ export default function CricketGround({ selectedGroundId }: CricketGroundProps) 
 
       log.info('create ground response', { status: response.status, ok: response.ok });
       if (!response.ok) {
-        const errorData = await response.json().catch(() => null);
-        log.error('create ground failed', { status: response.status, errorData });
+        const message = await apiErrorMessage(response, 'The ground could not be created. Please check the details and try again.');
+        log.error('create ground failed', { status: response.status, message });
+        setErrorInfo({ title: 'Ground not created', message });
+        return;
       }
-      if (response.ok) {
+      {
         setIsModalOpen(false);
         setFormData({ name: '', location: '', pitchType: '', straightBoundary: '', sideBoundary: '', numberOfPitches: '', groundCapacity: '' });
         fetchGrounds();
@@ -126,20 +171,42 @@ export default function CricketGround({ selectedGroundId }: CricketGroundProps) 
       }
     } catch (error) {
       log.error("network/unexpected error while creating ground", error);
+      setErrorInfo({ title: 'Ground not created', message: await apiErrorMessage(null, '') });
     }
   };
 
-  const filteredGrounds = grounds.filter(g => 
-    g.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
-    g.location.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    g.pitchType?.toLowerCase().includes(searchQuery.toLocaleLowerCase())
+  // Leading/trailing spaces are ignored ("  kotla  " finds kotla).
+  const term = searchQuery.trim().toLowerCase();
+  const filteredGrounds = grounds.filter(g =>
+    g.name.toLowerCase().includes(term) ||
+    g.location.toLowerCase().includes(term) ||
+    g.pitchType?.toLowerCase().includes(term)
   );
 
   // Pagination Logic
-  const totalPages = Math.ceil(filteredGrounds.length / itemsPerPage);
+  const totalPages = Math.max(1, Math.ceil(filteredGrounds.length / itemsPerPage));
   const indexOfLastItem = currentPage * itemsPerPage;
   const indexOfFirstItem = indexOfLastItem - itemsPerPage;
   const currentItems = filteredGrounds.slice(indexOfFirstItem, indexOfLastItem);
+
+  // Look up each visible card's real status from the tournaments played at that ground.
+  const visibleIds = currentItems.map((g) => g.id).join(',');
+  useEffect(() => {
+    const ids = visibleIds.split(',').filter((id) => id && !(id in groundStatus));
+    ids.forEach(async (id) => {
+      try {
+        const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/ground/tournaments/${id}`, { credentials: 'include' });
+        if (!res.ok) return;
+        const list: { start_date?: string; end_date?: string }[] = await res.json();
+        const sts = (Array.isArray(list) ? list : []).map((t) => getTournamentLifecycleStatus(t.start_date, t.end_date));
+        const status = sts.includes('LIVE') ? 'LIVE' : sts.includes('UPCOMING') ? 'UPCOMING' : sts.length ? 'COMPLETED' : 'NONE';
+        setGroundStatus((prev) => ({ ...prev, [id]: status }));
+      } catch {
+        /* badge stays as "..." — not worth interrupting the admin for */
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visibleIds]);
 
   if (loading) {
     return (
@@ -209,11 +276,13 @@ export default function CricketGround({ selectedGroundId }: CricketGroundProps) 
                 }`}
               >
                 <div className="flex justify-between items-center gap-3 mb-3">
-                  <span className={`z-10 text-[10px] font-bold px-2 py-1 rounded-md ${
-                    isActive ? 'bg-[#CEA700] text-white' : 'bg-[#A3E9D2] text-[#1E7F64]'
-                  }`}>
-                    {isActive ? 'ACTIVE VENUE' : 'UPCOMING'}
-                  </span>
+                  {(() => {
+                    const st = groundStatus[g.id];
+                    if (isActive) return <span className="z-10 text-[10px] font-bold px-2 py-1 rounded-md bg-[#CEA700] text-white">ACTIVE VENUE</span>;
+                    if (!st) return <span className="z-10 text-[10px] font-bold px-2 py-1 rounded-md bg-slate-100 text-slate-400">...</span>;
+                    if (st === 'NONE') return <span className="z-10 text-[10px] font-bold px-2 py-1 rounded-md bg-slate-100 text-slate-600">NO TOURNAMENTS</span>;
+                    return <span className={`z-10 text-[10px] font-bold px-2 py-1 rounded-md ${TOURNAMENT_STATUS_BADGE[st]}`}>{st}</span>;
+                  })()}
                   
                   <div className='shrink-0 opacity-20'>
                     <svg width="40" height="40" viewBox="0 0 50 50" fill="none">
@@ -222,10 +291,10 @@ export default function CricketGround({ selectedGroundId }: CricketGroundProps) 
                   </div>
                 </div>
 
-                <h3 className='text-2xl font-bold tracking-tight relative z-10 text-slate-900 break-words'>{g.name}</h3>
-                <p className="text-slate-700 text-sm mb-4 flex items-center gap-1 relative z-10">
+                <h3 title={g.name} className='text-2xl font-bold tracking-tight relative z-10 text-slate-900 truncate'>{g.name}</h3>
+                <p className="text-slate-700 text-sm mb-4 flex items-center gap-1 relative z-10 min-w-0">
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
-                  {g.location}
+                  <span title={g.location} className="truncate">{g.location}</span>
                 </p>
 
                 <div className="grid grid-cols-2 gap-4 mb-4 relative z-10">
@@ -258,7 +327,11 @@ export default function CricketGround({ selectedGroundId }: CricketGroundProps) 
             );
           })
         ) : (
-          <p className="text-slate-400 p-4 col-span-full">No venues registered yet.</p>
+          <p className="text-slate-400 p-4 col-span-full">
+            {grounds.length === 0
+              ? 'No venues registered yet.'
+              : `No grounds match "${searchQuery.trim()}". Try a different name, location or pitch type.`}
+          </p>
         )}
       </div>
        </div>
@@ -364,7 +437,7 @@ aria-label="Close modal"
 
 <div>
                 <label className="block text-sm font-semibold text-slate-500 mb-1.5">Ground Name<span className="text-red-500"> *</span></label>
-                <input type="text" placeholder="Enter Ground Name" className={`w-full px-4 py-3 rounded-xl border ${errors.name ? 'border-red-500' : 'border-slate-200'} focus:border-blue-500 outline-none text-sm text-gray-500`} value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} />
+                <input type="text" placeholder="Enter Ground Name" className={`w-full px-4 py-3 rounded-xl border ${errors.name ? 'border-red-500' : 'border-slate-200'} focus:border-blue-500 outline-none text-sm text-gray-500`} value={formData.name} onChange={(e) => { setFormData({...formData, name: e.target.value}); setErrors((p) => ({ ...p, name: e.target.value.trim() ? groundTextError(e.target.value, 'Ground name') : '' })); }} />
                 {errors.name && <p className="text-red-500 text-xs mt-1">{errors.name}</p>}
               </div>
 
@@ -372,7 +445,7 @@ aria-label="Close modal"
 
 <div>
                 <label className="block text-sm font-semibold text-slate-500 mb-1.5">Location<span className="text-red-500"> *</span></label>
-                <input type="text" placeholder="Enter Location of Ground" className={`w-full px-4 py-3 rounded-xl border ${errors.location ? 'border-red-500' : 'border-slate-200'} focus:border-blue-500 outline-none text-sm text-gray-500`} value={formData.location} onChange={(e) => setFormData({...formData, location: e.target.value})} />
+                <input type="text" placeholder="Enter Location of Ground" className={`w-full px-4 py-3 rounded-xl border ${errors.location ? 'border-red-500' : 'border-slate-200'} focus:border-blue-500 outline-none text-sm text-gray-500`} value={formData.location} onChange={(e) => { setFormData({...formData, location: e.target.value}); setErrors((p) => ({ ...p, location: e.target.value.trim() ? groundTextError(e.target.value, 'Location') : '' })); }} />
                 {errors.location && <p className="text-red-500 text-xs mt-1">{errors.location}</p>}
               </div>
 
@@ -408,6 +481,7 @@ aria-label="Close modal"
           className="px-4 py-3 hover:bg-slate-50 cursor-pointer text-sm text-gray-700 transition-colors"
           onClick={() => {
             setFormData({...formData, pitchType: type});
+            setErrors((p) => ({ ...p, pitchType: '' }));
             setIsDropdownOpen(false);
           }}
         >
@@ -422,12 +496,12 @@ aria-label="Close modal"
 <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-[13px] font-semibold text-slate-500 mb-1.5">Straight Boundary (m)<span className="text-red-500"> *</span></label>
-                  <input type="text" placeholder="e.g. 70" className={`w-full px-4 py-3 rounded-xl border ${errors.straightBoundary ? 'border-red-500' : 'border-slate-200'} focus:border-blue-500 outline-none text-sm text-gray-500`} value={formData.straightBoundary} onChange={(e) => setFormData({...formData, straightBoundary: digitsOnly(e.target.value)})} />
+                  <input type="text" placeholder="e.g. 70" className={`w-full px-4 py-3 rounded-xl border ${errors.straightBoundary ? 'border-red-500' : 'border-slate-200'} focus:border-blue-500 outline-none text-sm text-gray-500`} value={formData.straightBoundary} onChange={(e) => onNumberChange('straightBoundary', e.target.value)} />
                   {errors.straightBoundary && <p className="text-red-500 text-xs mt-1">{errors.straightBoundary}</p>}
                 </div>
                 <div>
                   <label className="block text-[13px] font-semibold text-slate-500 mb-1.5">Side Boundary (m)<span className="text-red-500"> *</span></label>
-                  <input type="text" placeholder="e.g. 65" className={`w-full px-4 py-3 rounded-xl border ${errors.sideBoundary ? 'border-red-500' : 'border-slate-200'} focus:border-blue-500 outline-none text-sm text-gray-500`} value={formData.sideBoundary} onChange={(e) => setFormData({...formData, sideBoundary: digitsOnly(e.target.value)})} />
+                  <input type="text" placeholder="e.g. 65" className={`w-full px-4 py-3 rounded-xl border ${errors.sideBoundary ? 'border-red-500' : 'border-slate-200'} focus:border-blue-500 outline-none text-sm text-gray-500`} value={formData.sideBoundary} onChange={(e) => onNumberChange('sideBoundary', e.target.value)} />
                   {errors.sideBoundary && <p className="text-red-500 text-xs mt-1">{errors.sideBoundary}</p>}
                 </div>
               </div>
@@ -435,12 +509,12 @@ aria-label="Close modal"
               <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-[13px] font-semibold text-slate-500 mb-1.5">Number of Pitches<span className="text-red-500"> *</span></label>
-                  <input type="text" inputMode="numeric" placeholder="e.g. 3" className={`w-full px-4 py-3 rounded-xl border ${errors.numberOfPitches ? 'border-red-500' : 'border-slate-200'} focus:border-blue-500 outline-none text-sm text-gray-500`} value={formData.numberOfPitches} onChange={(e) => setFormData({...formData, numberOfPitches: digitsOnly(e.target.value)})} />
+                  <input type="text" inputMode="numeric" placeholder="e.g. 3" className={`w-full px-4 py-3 rounded-xl border ${errors.numberOfPitches ? 'border-red-500' : 'border-slate-200'} focus:border-blue-500 outline-none text-sm text-gray-500`} value={formData.numberOfPitches} onChange={(e) => onNumberChange('numberOfPitches', e.target.value)} />
                   {errors.numberOfPitches && <p className="text-red-500 text-xs mt-1">{errors.numberOfPitches}</p>}
                 </div>
                 <div>
                   <label className="block text-[13px] font-semibold text-slate-500 mb-1.5">Ground Capacity<span className="text-red-500"> *</span></label>
-                  <input type="text" inputMode="numeric" placeholder="e.g. 5000" className={`w-full px-4 py-3 rounded-xl border ${errors.groundCapacity ? 'border-red-500' : 'border-slate-200'} focus:border-blue-500 outline-none text-sm text-gray-500`} value={formData.groundCapacity} onChange={(e) => setFormData({...formData, groundCapacity: digitsOnly(e.target.value)})} />
+                  <input type="text" inputMode="numeric" placeholder="e.g. 5000" className={`w-full px-4 py-3 rounded-xl border ${errors.groundCapacity ? 'border-red-500' : 'border-slate-200'} focus:border-blue-500 outline-none text-sm text-gray-500`} value={formData.groundCapacity} onChange={(e) => onNumberChange('groundCapacity', e.target.value)} />
                   {errors.groundCapacity && <p className="text-red-500 text-xs mt-1">{errors.groundCapacity}</p>}
                 </div>
               </div>
@@ -471,6 +545,19 @@ Done
 
 )}
 
+      <GroundWarningModal
+        warnings={pendingWarnings}
+        onCancel={() => setPendingWarnings([])}
+        onConfirm={() => void createGround()}
+      />
+
+      <StatusModal
+        isOpen={!!errorInfo}
+        onClose={() => setErrorInfo(null)}
+        type="error"
+        title={errorInfo?.title || ''}
+        message={errorInfo?.message || ''}
+      />
       <StatusModal
         isOpen={showSuccess}
         onClose={() => setShowSuccess(false)}

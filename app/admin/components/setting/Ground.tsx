@@ -1,6 +1,9 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { groundTextError, groundWarnings, findDuplicateGrounds, normalizeText } from '@/app/utils/groundRules';
+import GroundWarningModal from '../ground/GroundWarningModal';
+import { boundaryError, wholeNumberError, GROUND_NUMBER_VALIDATORS } from '@/app/utils/groundNumbers';
 import { PITCH_TYPES } from "../../utils/pitchTypes";
 import {
   Pencil,
@@ -31,7 +34,6 @@ interface Ground {
 // --- Modals ---
 
 // Digits only (no minus, dot or letters) and no leading zeros, so 0 and negative values can't be typed.
-const digitsOnly = (v: string) => v.replace(/\D/g, '').replace(/^0+/, '');
 
 const EditGroundModal = ({
   groundId,
@@ -57,6 +59,12 @@ const EditGroundModal = ({
   });
 
   // Validation Logic
+  // Keep what the user typed; just show/clear the inline message for that field.
+  const onNumberChange = (field: keyof typeof GROUND_NUMBER_VALIDATORS, value: string) => {
+    setFormData((prev: any) => ({ ...prev, [field]: value }));
+    setErrors((prev) => ({ ...prev, [field]: value.trim() ? GROUND_NUMBER_VALIDATORS[field](value) : '' }));
+  };
+
   const validateForm = () => {
     const newErrors: Record<string, string> = {};
     const alphaRegex = /^[A-Za-z\s]+$/;
@@ -68,23 +76,21 @@ const EditGroundModal = ({
     //if (!formData.location.trim() || !alphaRegex.test(formData.location)) 
      // newErrors.location = "For Valid location letters, spaces is required";
     
-    if (!formData.groundName.trim())
-      newErrors.groundName = "Ground name is required";
+    const nameErr = groundTextError(formData.groundName, 'Ground name');
+    if (nameErr) newErrors.groundName = nameErr;
+    const locErr = groundTextError(formData.location, 'Location');
+    if (locErr) newErrors.location = locErr;
 
     if (!formData.pitchType) 
       newErrors.pitchType = "Pitch Type is required";
     
-    if (!formData.straightBoundary || !numberRegex.test(String(formData.straightBoundary))) 
-      newErrors.straightBoundary = "Enter a number greater than 0";
+    { const e = boundaryError(String(formData.straightBoundary)); if (e) newErrors.straightBoundary = e; }
     
-    if (!formData.sideBoundary || !numberRegex.test(String(formData.sideBoundary))) 
-      newErrors.sideBoundary = "Enter a number greater than 0";
+    { const e = boundaryError(String(formData.sideBoundary)); if (e) newErrors.sideBoundary = e; }
 
-    if (!formData.numberOfPitches || !numberRegex.test(String(formData.numberOfPitches)))
-      newErrors.numberOfPitches = "Enter a number greater than 0";
+    { const e = wholeNumberError(String(formData.numberOfPitches)); if (e) newErrors.numberOfPitches = e; }
 
-    if (!formData.groundCapacity || !numberRegex.test(String(formData.groundCapacity)))
-      newErrors.groundCapacity = "Enter a number greater than 0";
+    { const e = wholeNumberError(String(formData.groundCapacity)); if (e) newErrors.groundCapacity = e; }
 
     if (Object.keys(newErrors).length) log.warn('validation failed', newErrors);
     else log.debug('validation passed');
@@ -120,10 +126,41 @@ const EditGroundModal = ({
     fetchGround();
   }, [groundId]);
 
+  // "Looks unusual — save anyway?" messages waiting for the user's confirmation.
+  const [pendingWarnings, setPendingWarnings] = useState<string[]>([]);
+
   const handleUpdate = async () => {
     log.info('update started', { groundId, ...formData });
     if (!validateForm()) return; // Run validation before saving
 
+    // Duplicate check against the association's other grounds (this one is excluded).
+    const warnings = groundWarnings(formData);
+    setSaving(true);
+    try {
+      const listRes = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/ground/my-grounds`, { credentials: 'include' });
+      if (listRes.ok) {
+        const all: Ground[] = await listRes.json();
+        const dup = findDuplicateGrounds(all, formData.groundName, formData.location, groundId);
+        if (dup.exact) {
+          setErrors((prev) => ({ ...prev, groundName: 'A ground with this name and location already exists' }));
+          setSaving(false);
+          return;
+        }
+        if (dup.nameOnly) warnings.push(`Another ground is already named "${dup.nameOnly.name}" (${dup.nameOnly.location}). Is this a different ground?`);
+      }
+    } catch (err) {
+      log.warn('duplicate check skipped', err);
+    }
+    setSaving(false);
+    if (warnings.length > 0) {
+      setPendingWarnings(warnings);
+      return;
+    }
+    await saveGround();
+  };
+
+  const saveGround = async () => {
+    setPendingWarnings([]);
     setSaving(true);
     try {
       const res = await fetch(
@@ -133,8 +170,8 @@ const EditGroundModal = ({
           headers: { "Content-Type": "application/json" },
           // Backend column is `name`; the form field is `groundName`.
           body: JSON.stringify({
-            name: formData.groundName.trim(),
-            location: formData.location,
+            name: normalizeText(formData.groundName),
+            location: normalizeText(formData.location),
             pitchType: formData.pitchType,
             straightBoundary: formData.straightBoundary,
             sideBoundary: formData.sideBoundary,
@@ -250,7 +287,7 @@ const EditGroundModal = ({
                 <input
                   className={`w-full text-gray-800 border ${errors.straightBoundary ? 'border-red-500' : 'border-gray-100'} bg-gray-50 rounded-xl p-3 text-sm mt-1 outline-none focus:border-black`}
                   value={formData.straightBoundary}
-                  onChange={(e) => setFormData({ ...formData, straightBoundary: digitsOnly(e.target.value) })}
+                  onChange={(e) => onNumberChange('straightBoundary', e.target.value)}
                 />
                 {errors.straightBoundary && <p className="text-red-500 text-xs mt-1">{errors.straightBoundary}</p>}
               </div>
@@ -259,7 +296,7 @@ const EditGroundModal = ({
                 <input
                   className={`w-full text-gray-800 border ${errors.sideBoundary ? 'border-red-500' : 'border-gray-100'} bg-gray-50 rounded-xl p-3 text-sm mt-1 outline-none focus:border-black`}
                   value={formData.sideBoundary}
-                  onChange={(e) => setFormData({ ...formData, sideBoundary: digitsOnly(e.target.value) })}
+                  onChange={(e) => onNumberChange('sideBoundary', e.target.value)}
                 />
                 {errors.sideBoundary && <p className="text-red-500 text-xs mt-1">{errors.sideBoundary}</p>}
               </div>
@@ -273,7 +310,7 @@ const EditGroundModal = ({
                   inputMode="numeric"
                   className={`w-full text-gray-800 border ${errors.numberOfPitches ? 'border-red-500' : 'border-gray-100'} bg-gray-50 rounded-xl p-3 text-sm mt-1 outline-none focus:border-black`}
                   value={formData.numberOfPitches}
-                  onChange={(e) => setFormData({ ...formData, numberOfPitches: digitsOnly(e.target.value) })}
+                  onChange={(e) => onNumberChange('numberOfPitches', e.target.value)}
                 />
                 {errors.numberOfPitches && <p className="text-red-500 text-xs mt-1">{errors.numberOfPitches}</p>}
               </div>
@@ -283,7 +320,7 @@ const EditGroundModal = ({
                   inputMode="numeric"
                   className={`w-full text-gray-800 border ${errors.groundCapacity ? 'border-red-500' : 'border-gray-100'} bg-gray-50 rounded-xl p-3 text-sm mt-1 outline-none focus:border-black`}
                   value={formData.groundCapacity}
-                  onChange={(e) => setFormData({ ...formData, groundCapacity: digitsOnly(e.target.value) })}
+                  onChange={(e) => onNumberChange('groundCapacity', e.target.value)}
                 />
                 {errors.groundCapacity && <p className="text-red-500 text-xs mt-1">{errors.groundCapacity}</p>}
               </div>
@@ -299,6 +336,12 @@ const EditGroundModal = ({
           </div>
         )}
       </div>
+      <GroundWarningModal
+        warnings={pendingWarnings}
+        busy={saving}
+        onCancel={() => setPendingWarnings([])}
+        onConfirm={() => void saveGround()}
+      />
     </div>
   );
 };
@@ -441,7 +484,10 @@ export const GroundPage: React.FC = () => {
       </div>
 
       <div className="w-full overflow-x-auto rounded-lg border border-gray-50 md:border-none flex-grow">
-        <table className="w-full text-left min-w-[600px]">
+        <table className="w-full text-left min-w-[600px] table-fixed">
+          <colgroup>
+            <col className="w-[34%]" /><col className="w-[28%]" /><col className="w-[18%]" /><col className="w-[10%]" /><col className="w-[10%]" />
+          </colgroup>
           <thead>
             <tr className="text-gray-600 text-[10px] md:text-xs uppercase tracking-wider font-semibold border-b border-gray-50">
               <th className="pb-4 px-2">Ground Name</th>
@@ -464,22 +510,22 @@ export const GroundPage: React.FC = () => {
                   key={ground.id}
                   className="group hover:bg-gray-50/50 transition-colors"
                 >
-                  <td className="py-4 px-2">
-                    <div className="flex items-center gap-3">
+                  <td className="py-4 px-2 overflow-hidden">
+                    <div className="flex items-center gap-3 min-w-0">
                       <div className="w-8 h-8 md:w-10 md:h-10 bg-indigo-50 rounded-full flex items-center justify-center overflow-hidden flex-shrink-0">
                          <svg width="20" height="20" viewBox="0 0 50 50" fill="none">
                           <path d="M2.5 12.5V2.5L12.5 7.5L2.5 12.5ZM40 12.5V2.5L50 7.5L40 12.5ZM22.5 10V0L32.5 5L22.5 10ZM22.5 50C19.3333 49.9167 16.3854 49.6562 13.6562 49.2188C10.9271 48.7812 8.55208 48.2292 6.53125 47.5625C4.51042 46.8958 2.91667 46.125 1.75 45.25C0.583333 44.375 0 43.4583 0 42.5V20C0 18.9583 0.65625 17.9896 1.96875 17.0938C3.28125 16.1979 5.0625 15.4062 7.3125 14.7188C9.5625 14.0312 12.2083 13.4896 15.25 13.0938C18.2917 12.6979 21.5417 12.5 25 12.5C28.4583 12.5 31.7083 12.6979 34.75 13.0938C37.7917 13.4896 40.4375 14.0312 42.6875 14.7188C44.9375 15.4062 46.7188 16.1979 48.0312 17.0938C49.3438 17.9896 50 18.9583 50 20V42.5C50 43.4583 49.4167 44.375 48.25 45.25C47.0833 46.125 45.4896 46.8958 43.4688 47.5625C41.4479 48.2292 39.0729 48.7812 36.3438 49.2188C33.6146 49.6562 30.6667 49.9167 27.5 50V40H22.5V50ZM25 22.5C29.0417 22.5 32.5312 22.2604 35.4688 21.7812C38.4062 21.3021 40.75 20.75 42.5 20.125C42.5 19.9167 40.9167 19.4271 37.75 18.6562C34.5833 17.8854 30.3333 17.5 25 17.5C19.6667 17.5 15.4167 17.8854 12.25 18.6562C9.08333 19.4271 7.5 19.9167 7.5 20.125C9.25 20.75 11.5938 21.3021 14.5312 21.7812C17.4688 22.2604 20.9583 22.5 25 22.5ZM17.5 44.625V35H32.5V44.625C35.8333 44.2917 38.5625 43.8021 40.6875 43.1562C42.8125 42.5104 44.25 41.9375 45 41.4375V24.5C42.7083 25.4167 39.8333 26.1458 36.375 26.6875C32.9167 27.2292 29.125 27.5 25 27.5C20.875 27.5 17.0833 27.2292 13.625 26.6875C10.1667 26.1458 7.29167 25.4167 5 24.5V41.4375C5.75 41.9375 7.1875 42.5104 9.3125 43.1562C11.4375 43.8021 14.1667 44.2917 17.5 44.625Z" fill="#5D5FEF" />
                         </svg>
                       </div>
-                      <span className="text-gray-900 text-xs md:text-sm font-medium">
+                      <span title={ground.name} className="block min-w-0 truncate text-gray-900 text-xs md:text-sm font-medium">
                         {ground.name}
                       </span>
                     </div>
                   </td>
                   <td className="py-4 px-2 text-gray-500 text-xs md:text-sm font-medium">
-                    {ground.location}
+                    <span title={ground.location} className="block min-w-0 truncate">{ground.location}</span>
                   </td>
-                  <td className="py-4 px-2 text-gray-500 text-xs md:text-sm font-medium">
+                  <td className="py-4 px-2 text-gray-500 text-xs md:text-sm font-medium truncate" title={ground.pitchType}>
                     {ground.pitchType}
                   </td>
                   <td className="py-4 px-2">

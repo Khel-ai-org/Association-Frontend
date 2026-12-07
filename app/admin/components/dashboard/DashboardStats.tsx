@@ -37,8 +37,12 @@ const PerformanceGraph: React.FC<{ trend?: TrendPoint[]; metric: 'runs' | 'wicke
     .slice(-5)
     .map((t) => ({ value: Number(t[metric] ?? 0), date: t.date }));
 
+  // A graph needs at least 2 matches; a lone dot says nothing.
   if (points.length === 0) {
-    return <span className="text-[11px] text-slate-300">No data</span>;
+    return <span className="text-[11px] text-slate-400">No matches yet</span>;
+  }
+  if (points.length === 1) {
+    return <span className="text-[11px] text-slate-400">Needs 2+ matches</span>;
   }
 
   const W = 100;
@@ -160,6 +164,7 @@ const Analytics: React.FC<AnalyticsProps> = ({ activeRole }) =>{
 export default function DashboardStats() {
   const [activeTab, setActiveTab] = useState('Player Stats');
   const [activeRole, setActiveRole] = useState<PlayerRole>('Batsman');
+  const [loadError, setLoadError] = useState('');
   const [statsData, setStatsData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   // Analytics tab is hidden for now.
@@ -179,8 +184,15 @@ export default function DashboardStats() {
     "Content-Type": "application/json" // Include if your API requires it
   }
 });
+          if (!response.ok) {
+            setLoadError(response.status >= 500
+              ? 'Player statistics are temporarily unavailable. Please try again in a moment.'
+              : 'We could not load player statistics. Please refresh the page.');
+            setStatsData([]);
+            return;
+          }
+          setLoadError('');
           const data = await response.json();
-          console.log("Fetched stats data:", data);
           // Merge run scorers and wicket takers into one list
           const combined = [
             ...(data.top_run_scorers || []),
@@ -189,6 +201,7 @@ export default function DashboardStats() {
           setStatsData(combined);
         } catch (error) {
           console.error("Failed to fetch stats:", error);
+          setLoadError('Could not reach the server. Please check your internet connection and try again.');
         } finally {
           setLoading(false);
         }
@@ -235,7 +248,7 @@ export default function DashboardStats() {
       <div className="mt-1">
         {activeTab === 'Player Stats' && (
           <div className="w-full overflow-x-auto scrollbar-hide max-h-[250px] overflow-y-auto">
-            {loading ? <p className="text-center p-4 text-sm text-slate-400">Loading...</p> : (
+            {loading ? <p className="text-center p-4 text-sm text-slate-400">Loading...</p> : loadError ? <p className="text-center p-4 text-sm text-red-600">{loadError}</p> : (
               <table className="w-full text-left border-collapse min-w-[600px]">
                 <thead className="sticky top-0 bg-white z-10 ">
                   <tr className="text-[11px]  uppercase tracking-wider font-bold text-black">
@@ -266,9 +279,15 @@ export default function DashboardStats() {
                           />
                         </div>
                       </td>
-                      <td className={`py-4 text-xs font-bold text-center ${isNegativeGrowth(p.growth) ? 'text-red-500' : 'text-green-500'}`}>
-                        {p.growth ?? '—'}
-                      </td>
+                      {/* Growth compares against earlier matches, so it is meaningless with fewer than 2 */}
+                      {(() => {
+                        const hasHistory = (p.performance_trend?.length ?? 0) >= 2 && p.growth != null;
+                        return (
+                          <td title={hasHistory ? undefined : 'Not enough match history to show growth'} className={`py-4 text-xs font-bold text-center ${!hasHistory ? 'text-slate-400' : isNegativeGrowth(p.growth) ? 'text-red-500' : 'text-green-500'}`}>
+                            {hasHistory ? p.growth : '—'}
+                          </td>
+                        );
+                      })()}
                       <td className="py-4 text-sm font-bold text-slate-400 text-center">
                         {activeRole === 'Batsman' ? p.strike_rate : p.economy}
                       </td>

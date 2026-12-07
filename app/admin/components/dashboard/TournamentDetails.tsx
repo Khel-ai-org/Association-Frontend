@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { CalendarDays } from "lucide-react";
-import { getTournamentLifecycleStatus, TOURNAMENT_STATUS_BADGE, formatTournamentDateRange } from "../../utils/tournamentStatus";
+import { tournamentProgress, getTournamentLifecycleStatus, TOURNAMENT_STATUS_BADGE, formatTournamentDateRange } from "../../utils/tournamentStatus";
 
 interface Tournament {
   id: string;
@@ -43,18 +43,7 @@ export default function TournamentDetails() {
   fetchTournaments();
 }, []);
 
-  const calculateProgress = (start: string, end: string) => {
-    const startDate = new Date(start).getTime();
-    const endDate = new Date(end).getTime();
-    const today = new Date().getTime();
-
-    if (today < startDate) return 0;
-    if (today > endDate) return 100;
-
-    const totalDuration = endDate - startDate;
-    const elapsed = today - startDate;
-    return Math.round((elapsed / totalDuration) * 100);
-  };
+  const calculateProgress = (start: string, end: string) => tournamentProgress(start, end);
 
   const styleConfig = [
     { color: "bg-[#AAB5FF]", bg: "bg-indigo-100" },

@@ -10,6 +10,7 @@ import AddTeamsModal from './AddTeamsModal';
 import GenerateFixtureModal from './GenerateFixtureModal';
 import StatusModal from '@/app/components/auth/StatusModal';
 import { friendlyError } from '../../utils/friendlyError';
+import { tournamentProgress } from '../../utils/tournamentStatus';
 
 interface TeamsPageProps {
   tournamentId: string;
@@ -260,15 +261,7 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
     }
   };
 
-  const calculateProgress = () => {
-    if (!tournament || !tournament.start_date || !tournament.end_date) return 0;
-    const now = new Date().getTime();
-    const start = new Date(tournament.start_date).getTime();
-    const end = new Date(tournament.end_date).getTime();
-    if (now < start) return 0;
-    if (now > end) return 100;
-    return Math.round(((now - start) / (end - start)) * 100);
-  };
+  const calculateProgress = () => tournamentProgress(tournament?.start_date, tournament?.end_date);
 
   const filteredTeams = teams.filter((t) => t.name?.toLowerCase().includes(searchQuery.toLowerCase()));
   const totalPages = Math.ceil(filteredTeams.length / itemsPerPage) || 1;

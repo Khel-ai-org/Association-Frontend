@@ -433,6 +433,13 @@ export default function GenerateFixtureModal({
                     </button>
                   ))}
                 </div>
+                <p className="text-xs text-slate-500 mt-1.5">
+                  {format === 'group'
+                    ? 'Group: teams are split into groups. Each team plays the others in its own group, and the top teams of every group move on to the playoffs.'
+                    : format === 'league'
+                      ? 'League: all teams sit in one table and play each other. The top teams in that table move on to the playoffs.'
+                      : 'Choose Group (teams split into groups) or League (everyone plays everyone in one table).'}
+                </p>
               </div>
             )}
 

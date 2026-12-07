@@ -24,6 +24,16 @@ export default function StatusModal({ isOpen, onClose, type, title, message }: S
     onCloseRef.current = onClose;
   }, [onClose]);
 
+  // Escape closes the popup, same as the X button.
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCloseRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen]);
+
   useEffect(() => {
     if (!isOpen) return;
     log.info("popup shown", { type, title, message });

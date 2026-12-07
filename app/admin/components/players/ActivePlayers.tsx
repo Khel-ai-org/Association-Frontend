@@ -1,6 +1,6 @@
 "use client"
 import React, { useState, useEffect } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { Users, Shield, RefreshCw, UserPlus, Search, Edit3 } from 'lucide-react'
 import StatusModal from '@/app/components/auth/StatusModal'
 import PhoneInput, { parsePhoneNumber, isValidPhoneNumber } from 'react-phone-number-input'
@@ -9,6 +9,8 @@ import CountrySelect from '../setting/CountrySelect'
 
 type ActiveModal = "season" | "guest" | "transfer" | "register" | "edit" | null;
 import { createLogger } from '@/app/utils/logger';
+import { personNameError, normalizePersonName } from '@/app/utils/personName';
+import { apiErrorMessage } from '@/app/utils/apiError';
 
 const log = createLogger('Players');
 
@@ -122,11 +124,14 @@ const sanitizeToE164 = (phone: string | undefined) => {
   return cleaned;
 };
 
-// Names may contain alphabets only (any language) — everything else is dropped as the user types.
-const lettersOnly = (v: string) => v.replace(/[^\p{L}]/gu, '');
+
+const playerDisplayName = (p: Player) =>
+  p.firstName ? `${p.firstName} ${p.lastName || ''}`.trim() : (p.name || p.email || 'This player');
 
 const ActivePlayers = () => {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const editPlayerIdFromUrl = searchParams.get('edit');
   const [currentPage, setCurrentPage] = useState(1);
   // Real page count when the API reports one; otherwise inferred from whether this page came back full.
   const [totalPagesFromApi, setTotalPagesFromApi] = useState<number | null>(null);
@@ -147,6 +152,8 @@ const ActivePlayers = () => {
   const [loading, setLoading] = useState(false);
   const [dashboardStats, setDashboardStats] = useState<DashboardStats>({ totalPlayers: 0, primary: 0, renewal: 0, guest: 0 });
   const [successInfo, setSuccessInfo] = useState<SuccessInfo | null>(null);
+  // Friendly error popup shown to the admin whenever an action fails.
+  const [errorInfo, setErrorInfo] = useState<SuccessInfo | null>(null);
 
   // Form States for Modals
   const [selectedPlayer, setSelectedPlayer] = useState<Player | null>(null);
@@ -233,6 +240,47 @@ const ActivePlayers = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentPage, searchQuery]);
 
+  // The server only matches first OR last name, so full-name searches ("Arjun Gowda", "gowda arjun",
+  // "arj gow") are matched here: every typed word must appear somewhere in the player's name.
+  const searchWords = searchQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const clientSearch = searchWords.length > 0 && allPlayers.length > 0;
+  const searchMatches = clientSearch
+    ? allPlayers.filter((p) => {
+        const hay = `${p.firstName || ''} ${p.lastName || ''} ${p.name || ''}`.toLowerCase();
+        return searchWords.every((w) => hay.includes(w));
+      })
+    : [];
+  const visiblePlayers = clientSearch
+    ? searchMatches.slice((currentPage - 1) * PLAYERS_PAGE_SIZE, currentPage * PLAYERS_PAGE_SIZE)
+    : playersData;
+
+  const openEdit = (player: Player) => {
+    setSelectedPlayer(player);
+    setEditErrors({});
+    setEditForm({
+      firstName: player.firstName || '',
+      lastName: player.lastName || '',
+      email: player.email || '',
+      phone: sanitizeToE164(player.phone),
+      country: player.country || '',
+      batting_hand: player.batting_hand || '',
+      bowling_type: player.bowling_type || '',
+      role: player.role || '',
+    });
+    setActiveModal('edit');
+  };
+
+  // Arriving from a player's profile page with ?edit=<id> opens that player's edit form.
+  useEffect(() => {
+    if (!editPlayerIdFromUrl || activeModal) return;
+    const target = allPlayers.find((p) => p.id === editPlayerIdFromUrl);
+    if (target) {
+      openEdit(target);
+      router.replace('/admin/players');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editPlayerIdFromUrl, allPlayers]);
+
   const fetchPlayers = async () => {
     try {
       const params = new URLSearchParams({ page: String(currentPage), limit: String(PLAYERS_PAGE_SIZE) });
@@ -264,7 +312,7 @@ const ActivePlayers = () => {
   // Only real pages are shown, at most MAX_PAGE_BUTTONS at a time (a window around the current page).
   const totalPages = Math.max(
     1,
-    totalPagesFromApi ?? (lastPageSize >= PLAYERS_PAGE_SIZE ? currentPage + 1 : currentPage)
+    clientSearch ? Math.ceil(searchMatches.length / PLAYERS_PAGE_SIZE) : totalPagesFromApi ?? (lastPageSize >= PLAYERS_PAGE_SIZE ? currentPage + 1 : currentPage)
   );
   const windowStart = Math.max(1, Math.min(currentPage - Math.floor(MAX_PAGE_BUTTONS / 2), totalPages - MAX_PAGE_BUTTONS + 1));
   const pageNumbers = Array.from(
@@ -411,9 +459,29 @@ const ActivePlayers = () => {
   };
 
   const handleSeasonRenewalSubmit = async () => {
-    log.info('renewal submit started', { playerId: selectedPlayer?.id, seasonId: selectedSeason });
-    if (!selectedPlayer || !selectedSeason) {
-      log.warn('renewal blocked: missing required selection', { playerId: selectedPlayer?.id, seasonId: selectedSeason });
+    log.info('renewal submit started', { playerId: selectedPlayer?.id, seasonId: selectedSeason, clubId: selectedClub });
+    if (loading) return;
+    if (!selectedPlayer) {
+      setErrorInfo({ title: 'Select a player', message: 'Please choose the player you want to renew.' });
+      return;
+    }
+    if (!selectedSeason) {
+      setErrorInfo({ title: 'Select a season', message: 'Please choose the season for the renewal.' });
+      return;
+    }
+    if (!selectedClub) {
+      setErrorInfo({ title: 'Club is required', message: 'Please choose the club the player will play for this season.' });
+      return;
+    }
+    const seasonName = activeSeasons.find((s) => s.id === selectedSeason)?.name || 'this season';
+    const alreadyActive = selectedPlayer.registrations?.some(
+      (r) => r.season?.id === selectedSeason && r.status !== 'CANCELLED' && r.status !== 'REJECTED'
+    );
+    if (alreadyActive) {
+      setErrorInfo({
+        title: 'Already active this season',
+        message: `${playerDisplayName(selectedPlayer)} is already registered for ${seasonName}, so they cannot be renewed again for the same season.`,
+      });
       return;
     }
     try {
@@ -427,20 +495,22 @@ const ActivePlayers = () => {
         body: JSON.stringify({
           playerId: selectedPlayer.id,
           seasonId: selectedSeason,
+          clubId: selectedClub,
         }),
       });
       log.info('renewal response', { status: res.status, ok: res.ok });
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => null);
-        log.error('renewal failed', { status: res.status, errorData });
-      }
       if (res.ok) {
         closeModal();
         refreshAfterAction();
         setSuccessInfo({ title: 'Season Renewed', message: "Player's Season Has been Renewed Successfully" });
+      } else {
+        const message = await apiErrorMessage(res, 'The renewal could not be completed. Please try again.');
+        log.error('renewal failed', { status: res.status, message });
+        setErrorInfo({ title: res.status === 409 ? 'Already renewed' : 'Renewal failed', message });
       }
     } catch (error) {
       log.error('renewal network/unexpected error', error);
+      setErrorInfo({ title: 'Renewal failed', message: await apiErrorMessage(null, '') });
     } finally {
       setLoading(false);
     }
@@ -468,17 +538,18 @@ const ActivePlayers = () => {
         }),
       });
       log.info('guest registration response', { status: res.status, ok: res.ok });
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => null);
-        log.error('guest registration failed', { status: res.status, errorData });
-      }
       if (res.ok) {
         closeModal();
         refreshAfterAction();
         setSuccessInfo({ title: 'Guest Player Added', message: 'Player Has been Registered as a Guest Player' });
+      } else {
+        const message = await apiErrorMessage(res, 'The guest registration could not be completed. Please try again.');
+        log.error('guest registration failed', { status: res.status, message });
+        setErrorInfo({ title: 'Guest registration failed', message });
       }
     } catch (error) {
       log.error('guest registration network/unexpected error', error);
+      setErrorInfo({ title: 'Guest registration failed', message: await apiErrorMessage(null, '') });
     } finally {
       setLoading(false);
     }
@@ -505,17 +576,18 @@ const ActivePlayers = () => {
         }),
       });
       log.info('transfer response', { status: res.status, ok: res.ok });
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => null);
-        log.error('transfer failed', { status: res.status, errorData });
-      }
       if (res.ok) {
         closeModal();
         refreshAfterAction();
         setSuccessInfo({ title: 'Player Transferred', message: 'Player Has been Transferred to the New Club' });
+      } else {
+        const message = await apiErrorMessage(res, 'The transfer could not be completed. Please try again.');
+        log.error('transfer failed', { status: res.status, message });
+        setErrorInfo({ title: 'Transfer failed', message });
       }
     } catch (error) {
       log.error('transfer network/unexpected error', error);
+      setErrorInfo({ title: 'Transfer failed', message: await apiErrorMessage(null, '') });
     } finally {
       setLoading(false);
     }
@@ -523,10 +595,10 @@ const ActivePlayers = () => {
 
   const validateRegisterForm = () => {
     const newErrors: Record<string, string> = {};
-    if (!registerForm.firstName.trim()) newErrors.firstName = 'Required';
-    else if (!/^\p{L}+$/u.test(registerForm.firstName.trim())) newErrors.firstName = 'Only alphabets allowed';
-    if (!registerForm.lastName.trim()) newErrors.lastName = 'Required';
-    else if (!/^\p{L}+$/u.test(registerForm.lastName.trim())) newErrors.lastName = 'Only alphabets allowed';
+    const firstNameErr = personNameError(registerForm.firstName, 'First name');
+    if (firstNameErr) newErrors.firstName = firstNameErr;
+    const lastNameErr = personNameError(registerForm.lastName, 'Last name');
+    if (lastNameErr) newErrors.lastName = lastNameErr;
     if (!registerForm.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(registerForm.email)) {
       newErrors.email = 'Valid email required';
     }
@@ -561,8 +633,8 @@ const ActivePlayers = () => {
 
     try {
       const payload: any = {
-        firstName: registerForm.firstName.trim(),
-        lastName: registerForm.lastName.trim(),
+        firstName: normalizePersonName(registerForm.firstName),
+        lastName: normalizePersonName(registerForm.lastName),
         email: registerForm.email.trim(),
         dateOfBirth: registerForm.dob,
         phone: registerForm.mobile.trim(),
@@ -590,9 +662,9 @@ const ActivePlayers = () => {
         refreshAfterAction();
         setSuccessInfo({ title: 'Player Registered', message: 'New Player Has been Registered Successfully' });
       } else {
-        const errData = await res.json().catch(() => null);
-        log.error('register failed', { status: res.status, errData });
-        setRegisterErrors({ submit: errData?.message || errData?.error || 'Registration failed' });
+        const message = await apiErrorMessage(res, 'Registration failed. Please check the details and try again.');
+        log.error('register failed', { status: res.status, message });
+        setRegisterErrors({ submit: message });
       }
     } catch (error) {
       const timedOut = controller.signal.aborted;
@@ -615,10 +687,10 @@ const ActivePlayers = () => {
 
   const validateEditForm = () => {
     const newErrors: Record<string, string> = {};
-    if (!editForm.firstName.trim()) newErrors.firstName = 'Required';
-    else if (!/^\p{L}+$/u.test(editForm.firstName.trim())) newErrors.firstName = 'Only alphabets allowed';
-    if (!editForm.lastName.trim()) newErrors.lastName = 'Required';
-    else if (!/^\p{L}+$/u.test(editForm.lastName.trim())) newErrors.lastName = 'Only alphabets allowed';
+    const firstNameErr = personNameError(editForm.firstName, 'First name');
+    if (firstNameErr) newErrors.firstName = firstNameErr;
+    const lastNameErr = personNameError(editForm.lastName, 'Last name');
+    if (lastNameErr) newErrors.lastName = lastNameErr;
     if (!editForm.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editForm.email)) {
       newErrors.email = 'Valid email required';
     }
@@ -636,8 +708,8 @@ const ActivePlayers = () => {
     setEditSubmitting(true);
     try {
       const payload: any = {
-        firstName: editForm.firstName.trim(),
-        lastName: editForm.lastName.trim(),
+        firstName: normalizePersonName(editForm.firstName),
+        lastName: normalizePersonName(editForm.lastName),
         email: editForm.email.trim(),
         phone: editForm.phone.trim(),
         country: editForm.country.trim(),
@@ -660,13 +732,13 @@ const ActivePlayers = () => {
         refreshAfterAction();
         setSuccessInfo({ title: 'Player Updated', message: 'Player Details Have been Updated Successfully' });
       } else {
-        const errData = await res.json().catch(() => null);
-        log.error('edit failed', { status: res.status, errData });
-        setEditErrors({ submit: errData?.message || errData?.error || 'Update failed' });
+        const message = await apiErrorMessage(res, 'Update failed. Please check the details and try again.');
+        log.error('edit failed', { status: res.status, message });
+        setEditErrors({ submit: message });
       }
     } catch (error) {
       log.error('edit network/unexpected error', error);
-      setEditErrors({ submit: 'Network error. Update failed' });
+      setEditErrors({ submit: 'Could not reach the server. Please check your internet connection and try again.' });
     } finally {
       setEditSubmitting(false);
     }
@@ -763,7 +835,7 @@ const ActivePlayers = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50">
-              {playersData.map((player, index) => {
+              {visiblePlayers.map((player, index) => {
                 const fullName = player.firstName && player.lastName
                   ? `${player.firstName} ${player.lastName}`
                   : (player.name || "Rahul Sharma");
@@ -811,20 +883,7 @@ const ActivePlayers = () => {
                     <td className="py-4 px-6 text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-3 text-xs font-semibold">
                         <button
-                          onClick={() => {
-                            setSelectedPlayer(player);
-                            setEditForm({
-                              firstName: player.firstName || '',
-                              lastName: player.lastName || '',
-                              email: player.email || '',
-                              phone: sanitizeToE164(player.phone),
-                              country: player.country || '',
-                              batting_hand: player.batting_hand || '',
-                              bowling_type: player.bowling_type || '',
-                              role: player.role || '',
-                            });
-                            setActiveModal('edit');
-                          }}
+                          onClick={() => openEdit(player)}
                           className="p-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors flex items-center justify-center"
                           title="Edit Player"
                         >
@@ -867,12 +926,19 @@ const ActivePlayers = () => {
                   </tr>
                 );
               })}
+              {visiblePlayers.length === 0 && searchQuery.trim() && (
+                <tr>
+                  <td colSpan={7} className="py-10 text-center text-sm text-gray-500">
+                    No player found for “{searchQuery.trim()}”. Check the spelling before registering a new player.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
 
         {/* Pagination Section — hidden when there are no players (kept on later pages so an empty page can still go back) */}
-        {(playersData.length > 0 || currentPage > 1) && (
+        {(visiblePlayers.length > 0 || currentPage > 1) && (
         <div className="flex items-center justify-center gap-2 pt-8 pb-2">
           <button
             disabled={currentPage <= 1}
@@ -1258,7 +1324,7 @@ const ActivePlayers = () => {
                   <input
                     type="text"
                     value={registerForm.firstName}
-                    onChange={(e) => setRegisterForm({ ...registerForm, firstName: lettersOnly(e.target.value) })}
+                    onChange={(e) => { setRegisterForm({ ...registerForm, firstName: e.target.value }); setRegisterErrors((prev) => ({ ...prev, firstName: e.target.value ? personNameError(e.target.value, 'First name') : '' })); }}
                     placeholder="Enter Your First Name"
                     className={`w-full p-4 bg-[#FAFBFF] border ${registerErrors.firstName ? 'border-red-400' : 'border-[#E5F0FF]'} rounded-xl text-sm text-gray-900 outline-none focus:border-[#4B70C3]`}
                   />
@@ -1269,7 +1335,7 @@ const ActivePlayers = () => {
                   <input
                     type="text"
                     value={registerForm.lastName}
-                    onChange={(e) => setRegisterForm({ ...registerForm, lastName: lettersOnly(e.target.value) })}
+                    onChange={(e) => { setRegisterForm({ ...registerForm, lastName: e.target.value }); setRegisterErrors((prev) => ({ ...prev, lastName: e.target.value ? personNameError(e.target.value, 'Last name') : '' })); }}
                     placeholder="Enter Your Last Name"
                     className={`w-full p-4 bg-[#FAFBFF] border ${registerErrors.lastName ? 'border-red-400' : 'border-[#E5F0FF]'} rounded-xl text-sm text-gray-900 outline-none focus:border-[#4B70C3]`}
                   />
@@ -1537,7 +1603,7 @@ const ActivePlayers = () => {
                   <input
                     type="text"
                     value={editForm.firstName}
-                    onChange={(e) => setEditForm({ ...editForm, firstName: lettersOnly(e.target.value) })}
+                    onChange={(e) => { setEditForm({ ...editForm, firstName: e.target.value }); setEditErrors((prev) => ({ ...prev, firstName: e.target.value ? personNameError(e.target.value, 'First name') : '' })); }}
                     placeholder="Enter First Name"
                     className={`w-full p-4 bg-[#FAFBFF] border ${editErrors.firstName ? 'border-red-400' : 'border-[#E5F0FF]'} rounded-xl text-sm text-gray-900 outline-none focus:border-[#4B70C3]`}
                   />
@@ -1548,7 +1614,7 @@ const ActivePlayers = () => {
                   <input
                     type="text"
                     value={editForm.lastName}
-                    onChange={(e) => setEditForm({ ...editForm, lastName: lettersOnly(e.target.value) })}
+                    onChange={(e) => { setEditForm({ ...editForm, lastName: e.target.value }); setEditErrors((prev) => ({ ...prev, lastName: e.target.value ? personNameError(e.target.value, 'Last name') : '' })); }}
                     placeholder="Enter Last Name"
                     className={`w-full p-4 bg-[#FAFBFF] border ${editErrors.lastName ? 'border-red-400' : 'border-[#E5F0FF]'} rounded-xl text-sm text-gray-900 outline-none focus:border-[#4B70C3]`}
                   />
@@ -1687,6 +1753,13 @@ const ActivePlayers = () => {
       )}
 
       {/* Success modal — shared across register / season renewal / guest / transfer / edit */}
+      <StatusModal
+        isOpen={!!errorInfo}
+        onClose={() => setErrorInfo(null)}
+        type="error"
+        title={errorInfo?.title || ''}
+        message={errorInfo?.message || ''}
+      />
       <StatusModal
         isOpen={!!successInfo}
         onClose={() => setSuccessInfo(null)}

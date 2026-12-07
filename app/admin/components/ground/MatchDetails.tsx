@@ -857,18 +857,18 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
     return { label, bgColor };
   };
 
-  // The scorecard response itself carries no status field, so fall back to
-  // whatever the Matches list already knew (the fixture's nested live-match
-  // status), passed in as `initialStatus` — not a client-side date guess.
+  // Status comes from the match data the API returns (GET /matches/:id), so the badge is
+  // the same whichever page the user arrived from. The ?status= URL param (only the
+  // tournament Matches list passes it) is just a fallback until/unless the API has none.
   const status = useMemo(() => {
-    const liveStatus = scorecard?.status || initialStatus;
+    const liveStatus = matchMeta?.status || scorecard?.status || initialStatus;
     if (!liveStatus) return { text: "N/A", color: "bg-slate-400" };
-    const normalized = liveStatus.toString().toLowerCase();
+    const normalized = liveStatus.toString().trim().toLowerCase().replace(/[\s-]+/g, '_');
     if (normalized === 'in_progress' || normalized === 'live') return { text: "LIVE", color: "bg-red-600" };
     if (normalized === 'completed' || normalized === 'finished') return { text: "FINISHED", color: "bg-green-500" };
     if (normalized === 'scheduled' || normalized === 'upcoming') return { text: "UPCOMING", color: "bg-blue-600" };
     return { text: liveStatus.toString().toUpperCase(), color: "bg-slate-400" };
-  }, [scorecard, initialStatus]);
+  }, [matchMeta, scorecard, initialStatus]);
 
   const currentInningsData = activeInnings === '1st' ? scorecard?.innings_1 : scorecard?.innings_2;
 
@@ -1087,9 +1087,13 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
   // If the match went to a super over, the last one played is the actual
   // result of the match — mirrors scoring-frontend's
   // `data[data.length - 1]?.result || mainMatchData.result`.
-  const finalResult = superOvers.length > 0
+  const rawFinalResult = superOvers.length > 0
     ? (superOvers[superOvers.length - 1]?.result || scorecard?.result)
     : scorecard?.result;
+  // A scheduled match hasn't started (no toss, no innings), so the backend's
+  // "1st Innings in Progress" style text must not be shown for it.
+  const notStarted = status.text === 'UPCOMING';
+  const finalResult = notStarted ? 'Yet to start' : rawFinalResult;
 
   if (loading) return <div className="p-10 text-center font-bold text-slate-400 italic">Loading Match Analytics...</div>;
 

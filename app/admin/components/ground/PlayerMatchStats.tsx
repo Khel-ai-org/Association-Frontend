@@ -43,6 +43,27 @@ interface PlayerMatchStatsProps {
   defaultTab?: 'match' | 'tournament' | 'career';
 }
 
+// Cricket formulas, computed from raw counts so a wrong or missing API figure never reaches the screen.
+// Batting average = runs / dismissals (innings - not outs); "-" when the player has never been dismissed.
+const battingAverage = (b?: { runs?: number; innings?: number; not_outs?: number }): string => {
+  const dismissals = (b?.innings ?? 0) - (b?.not_outs ?? 0);
+  return dismissals > 0 ? ((b?.runs ?? 0) / dismissals).toFixed(2) : '-';
+};
+// Bowling average = runs conceded / wickets; strike rate = balls bowled / wickets; "-" with no wickets.
+const bowlingAverage = (b?: { runs_given?: number; wickets?: number }): string =>
+  (b?.wickets ?? 0) > 0 ? ((b?.runs_given ?? 0) / (b!.wickets as number)).toFixed(2) : '-';
+const bowlingStrikeRate = (b?: { balls_bowled?: number; wickets?: number }): string =>
+  (b?.wickets ?? 0) > 0 ? ((b?.balls_bowled ?? 0) / (b!.wickets as number)).toFixed(1) : '-';
+// Economy = runs conceded per over (6 balls); "-" before a ball is bowled.
+const bowlingEconomy = (b?: { runs_given?: number; balls_bowled?: number }): string =>
+  (b?.balls_bowled ?? 0) > 0 ? (((b?.runs_given ?? 0) * 6) / (b!.balls_bowled as number)).toFixed(2) : '-';
+const prettyRole = (r?: string | null) =>
+  r ? r.replace(/[_-]+/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) : '';
+const prettyDate = (d?: string) => {
+  const dt = d ? new Date(d) : null;
+  return dt && !isNaN(dt.getTime()) ? dt.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+};
+
 // Real shape confirmed from `GET {SCORING_API_BASE}/api/v1/players/:id/history`.
 interface HistoryPlayer {
   id: string;
@@ -1527,11 +1548,45 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
   }
 
   if (!matchId && !careerDidBat && !careerDidBowl && playerHistory) {
+    const pl = playerHistory.player;
+    const details: { label: string; value: string }[] = [
+      { label: 'Date of Birth', value: pl.dateOfBirth ? `${prettyDate(pl.dateOfBirth)}${pl.age ? ` (${pl.age} yrs)` : ''}` : '—' },
+      { label: 'Role', value: prettyRole(pl.role) || '—' },
+      { label: 'Batting Style', value: pl.batting_hand || '—' },
+      { label: 'Bowling Style', value: pl.bowling_type || '—' },
+      { label: 'Club', value: pl.homeClub?.name || '—' },
+      { label: 'District', value: pl.homeDistrict?.name || '—' },
+      { label: 'Country', value: pl.country || '—' },
+      { label: 'Status', value: prettyRole(pl.status) || '—' },
+    ];
     return (
       <div className="flex flex-col gap-6">
-        <div className="bg-white rounded-2xl border border-slate-100 p-10 text-center shadow-xs">
-          <h2 className="text-xl font-bold text-slate-900 mb-2">{playerName}</h2>
-          <p className="text-slate-600 italic">No career records.</p>
+        <div className="bg-white rounded-2xl border border-slate-100 p-6 shadow-xs">
+          <div className="flex items-center justify-between gap-4 mb-5 flex-wrap">
+            <div className="flex items-center gap-4">
+              <div className="w-16 h-16 rounded-full bg-indigo-100 flex items-center justify-center text-xl font-bold text-indigo-600 shrink-0">
+                {playerName.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}
+              </div>
+              <h2 className="text-2xl font-bold text-blue-800">{playerName}</h2>
+            </div>
+            <button
+              onClick={() => router.push(`/admin/players?edit=${encodeURIComponent(pl.id || playerId || '')}`)}
+              className="px-4 py-2 rounded-xl bg-[#0F1117] text-white text-xs font-bold hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              Edit Player
+            </button>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            {details.map((d) => (
+              <div key={d.label}>
+                <p className="text-slate-800 uppercase font-bold text-xs mb-0.5">{d.label}</p>
+                <p className="font-semibold text-slate-900 text-sm">{d.value}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="bg-white rounded-2xl border border-slate-100 p-8 text-center shadow-xs">
+          <p className="text-slate-600 italic">No career records yet. Stats will appear after this player plays a match.</p>
         </div>
       </div>
     );
@@ -1636,7 +1691,7 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
               </div>
             </div>
             <div className="flex items-center gap-2 mt-3 flex-wrap">
-              <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-bold">{roleLabel}</span>
+              <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-bold">{prettyRole(playerHistory?.player.role) || roleLabel}</span>
               <span className="text-[11px] text-slate-500 font-medium">
                 {playerHistory?.player.country}
               </span>
@@ -1739,6 +1794,7 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
           <button
             onClick={() => setView('batting')}
             disabled={!effectiveDidBat}
+            title={!effectiveDidBat ? 'No batting records yet' : undefined}
             className={`px-6 py-2.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${view === 'batting' ? 'bg-[#0F1117] text-white shadow-md' : 'text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed'}`}
           >
             Batting
@@ -1746,6 +1802,7 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
           <button
             onClick={() => setView('bowling')}
             disabled={!effectiveDidBowl}
+            title={!effectiveDidBowl ? 'No bowling records yet' : undefined}
             className={`px-6 py-2.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${view === 'bowling' ? 'bg-[#0F1117] text-white shadow-md' : 'text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed'}`}
           >
             Bowling
@@ -1792,8 +1849,8 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
                   { label: '3W Hauls', value: selectedFormatSummary?.bowling.three_wicket_hauls ?? 0 },
                   { label: '5W Hauls', value: selectedFormatSummary?.bowling.five_wicket_hauls ?? 0 },
                   { label: 'Best Bowling', value: selectedFormatSummary?.bowling.best_bowling ?? 'N/A' },
-                  { label: 'Economy', value: selectedFormatSummary?.bowling.economy ?? 0 },
-                  { label: 'Strike Rate', value: selectedFormatSummary?.bowling.strike_rate ?? 0 },
+                  { label: 'Economy', value: bowlingEconomy(selectedFormatSummary?.bowling) },
+                  { label: 'Strike Rate', value: bowlingStrikeRate(selectedFormatSummary?.bowling) },
                 ].map((s) => (
                   <div key={s.label} className="p-3 rounded-xl bg-slate-50 border border-slate-100 text-center">
                     <p className="text-[10px] font-bold text-slate-600 uppercase mb-1">{s.label}</p>
@@ -1803,7 +1860,7 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                 {[
-                  { label: 'Average', value: selectedFormatSummary?.bowling.average ?? 0 },
+                  { label: 'Average', value: bowlingAverage(selectedFormatSummary?.bowling) },
                   { label: 'Wide', value: selectedFormatSummary?.bowling.wides ?? 0 },
                   { label: 'No Ball', value: selectedFormatSummary?.bowling.no_balls ?? 0 },
                   { label: 'Dots', value: selectedFormatSummary?.bowling.dots ?? 0 },
@@ -1851,7 +1908,7 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
                           <td className="py-3 px-4 text-right text-slate-800">{f.bowling.runs_given}</td>
                           <td className="py-3 px-4 text-right font-bold text-slate-900">{f.bowling.wickets}</td>
                           <td className="py-3 px-4 text-right text-slate-800">{f.bowling.best_bowling}</td>
-                          <td className="py-3 px-4 text-right text-slate-800">{f.bowling.average}</td>
+                          <td className="py-3 px-4 text-right text-slate-800">{bowlingAverage(f.bowling)}</td>
                           <td className="py-3 px-4 text-right text-slate-800">{f.bowling.economy}</td>
                           <td className="py-3 px-4 text-right text-slate-800">{f.bowling.strike_rate}</td>
                           <td className="py-3 pl-4 text-right text-slate-800">{f.bowling.five_wicket_hauls}</td>
@@ -2053,7 +2110,7 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
                   { label: 'Not Out', value: selectedFormatSummary?.batting.not_outs ?? 0 },
                   { label: 'Runs', value: selectedFormatSummary?.batting.runs ?? 0 },
                   { label: 'Highest Score', value: selectedFormatSummary?.batting.highest_score ?? 0 },
-                  { label: 'Average', value: selectedFormatSummary?.batting.average ?? 0 },
+                  { label: 'Average', value: battingAverage(selectedFormatSummary?.batting) },
                 ].map((s) => (
                   <div key={s.label} className="p-3 rounded-xl bg-slate-50 border border-slate-100 text-center">
                     <p className="text-[10px] font-bold text-slate-600 uppercase mb-1">{s.label}</p>
@@ -2112,7 +2169,7 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
                           <td className="py-3 px-4 text-right text-slate-800">{f.batting.innings}</td>
                           <td className="py-3 px-4 text-right font-bold text-slate-900">{f.batting.runs}</td>
                           <td className="py-3 px-4 text-right text-slate-800">{f.batting.highest_score}</td>
-                          <td className="py-3 px-4 text-right font-bold text-slate-900">{f.batting.average}</td>
+                          <td className="py-3 px-4 text-right font-bold text-slate-900">{battingAverage(f.batting)}</td>
                           <td className="py-3 px-4 text-right text-slate-800">{f.batting.strike_rate}</td>
                           <td className="py-3 px-4 text-right text-slate-800">{f.batting.hundreds}</td>
                           <td className="py-3 pl-4 text-right text-slate-800">{f.batting.fifties}</td>
