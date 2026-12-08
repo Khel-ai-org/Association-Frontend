@@ -43,20 +43,6 @@ interface PlayerMatchStatsProps {
   defaultTab?: 'match' | 'tournament' | 'career';
 }
 
-// Cricket formulas, computed from raw counts so a wrong or missing API figure never reaches the screen.
-// Batting average = runs / dismissals (innings - not outs); "-" when the player has never been dismissed.
-const battingAverage = (b?: { runs?: number; innings?: number; not_outs?: number }): string => {
-  const dismissals = (b?.innings ?? 0) - (b?.not_outs ?? 0);
-  return dismissals > 0 ? ((b?.runs ?? 0) / dismissals).toFixed(2) : '-';
-};
-// Bowling average = runs conceded / wickets; strike rate = balls bowled / wickets; "-" with no wickets.
-const bowlingAverage = (b?: { runs_given?: number; wickets?: number }): string =>
-  (b?.wickets ?? 0) > 0 ? ((b?.runs_given ?? 0) / (b!.wickets as number)).toFixed(2) : '-';
-const bowlingStrikeRate = (b?: { balls_bowled?: number; wickets?: number }): string =>
-  (b?.wickets ?? 0) > 0 ? ((b?.balls_bowled ?? 0) / (b!.wickets as number)).toFixed(1) : '-';
-// Economy = runs conceded per over (6 balls); "-" before a ball is bowled.
-const bowlingEconomy = (b?: { runs_given?: number; balls_bowled?: number }): string =>
-  (b?.balls_bowled ?? 0) > 0 ? (((b?.runs_given ?? 0) * 6) / (b!.balls_bowled as number)).toFixed(2) : '-';
 const prettyRole = (r?: string | null) =>
   r ? r.replace(/[_-]+/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) : '';
 const prettyDate = (d?: string) => {
@@ -949,7 +935,7 @@ const RecentPerformanceFilters: React.FC<{
   );
 };
 
-export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, playerName, playerId: providedPlayerId, defaultTab }) => {
+export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, playerName: playerNameProp, playerId: providedPlayerId, defaultTab }) => {
   const router = useRouter();
   const [loading, setLoading] = useState(!!matchId);
   const [scorecard, setScorecard] = useState<MatchLikeScorecard | null>(null);
@@ -960,6 +946,14 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
   const [hoveredWagon, setHoveredWagon] = useState<{ zone: string; label: string } | null>(null);
   const [careerFormatFilter, setCareerFormatFilter] = useState<'Overall' | 'Tests' | 'ODI' | 'T20' | 'T10'>('Overall');
   const [playerHistory, setPlayerHistory] = useState<PlayerHistoryData | null>(null);
+  // Standalone career page only: did the player's record load, or does that id not exist?
+  const [historyState, setHistoryState] = useState<'loading' | 'ok' | 'notfound' | 'error'>('loading');
+  // On the standalone career page the name comes from the server (by id), never from the URL, so a
+  // hand-edited ?name= can't put a fake name on a real player's page. Inside a match the scorecard name is used.
+  const historyName = playerHistory?.player
+    ? (playerHistory.player.name || `${playerHistory.player.firstName || ''} ${playerHistory.player.lastName || ''}`.trim())
+    : '';
+  const playerName = matchId ? playerNameProp : historyName;
   const [trendMetric, setTrendMetric] = useState<TrendMetric>('runs');
   const [bowlingTrendMetric, setBowlingTrendMetric] = useState<BowlingTrendMetric>('wickets');
   const [hoveredManhattanOver, setHoveredManhattanOver] = useState<number | null>(null);
@@ -1119,10 +1113,20 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
         );
         if (res.ok) {
           const json = await res.json();
-          if (json?.status === 'success' && json?.data) setPlayerHistory(json.data);
+          if (json?.status === 'success' && json?.data) {
+            setPlayerHistory(json.data);
+            setHistoryState('ok');
+          } else {
+            setHistoryState('notfound');
+          }
+        } else if ([400, 403, 404].includes(res.status)) {
+          setHistoryState('notfound');
+        } else {
+          setHistoryState('error');
         }
       } catch (err) {
         console.error("Player history fetch error:", err);
+        setHistoryState('error');
       }
     };
     fetchPlayerHistory();
@@ -1547,6 +1551,34 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
     );
   }
 
+  if (!matchId && historyState === 'loading' && !playerHistory) {
+    return (
+      <div className="bg-white rounded-2xl border border-slate-100 p-10 text-center shadow-xs">
+        <p className="text-slate-500 animate-pulse">Loading player…</p>
+      </div>
+    );
+  }
+
+  if (!matchId && !playerHistory) {
+    const notFound = historyState === 'notfound';
+    return (
+      <div className="bg-white rounded-2xl border border-slate-100 p-10 text-center shadow-xs">
+        <h2 className="text-xl font-bold text-slate-900 mb-2">{notFound ? 'Player not found' : 'Could not load player'}</h2>
+        <p className="text-slate-600 mb-5">
+          {notFound
+            ? 'This player does not exist or you do not have access to them. The link may be wrong, or the player may have been removed.'
+            : 'We could not load this player right now. Please check your internet connection and refresh the page.'}
+        </p>
+        <button
+          onClick={() => router.push('/admin/players')}
+          className="px-5 py-2.5 rounded-xl bg-[#0F1117] text-white text-sm font-semibold hover:bg-slate-800 cursor-pointer"
+        >
+          Back to Players
+        </button>
+      </div>
+    );
+  }
+
   if (!matchId && !careerDidBat && !careerDidBowl && playerHistory) {
     const pl = playerHistory.player;
     const details: { label: string; value: string }[] = [
@@ -1849,8 +1881,8 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
                   { label: '3W Hauls', value: selectedFormatSummary?.bowling.three_wicket_hauls ?? 0 },
                   { label: '5W Hauls', value: selectedFormatSummary?.bowling.five_wicket_hauls ?? 0 },
                   { label: 'Best Bowling', value: selectedFormatSummary?.bowling.best_bowling ?? 'N/A' },
-                  { label: 'Economy', value: bowlingEconomy(selectedFormatSummary?.bowling) },
-                  { label: 'Strike Rate', value: bowlingStrikeRate(selectedFormatSummary?.bowling) },
+                  { label: 'Economy', value: selectedFormatSummary?.bowling.economy ?? 0 },
+                  { label: 'Strike Rate', value: selectedFormatSummary?.bowling.strike_rate ?? 0 },
                 ].map((s) => (
                   <div key={s.label} className="p-3 rounded-xl bg-slate-50 border border-slate-100 text-center">
                     <p className="text-[10px] font-bold text-slate-600 uppercase mb-1">{s.label}</p>
@@ -1860,7 +1892,7 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                 {[
-                  { label: 'Average', value: bowlingAverage(selectedFormatSummary?.bowling) },
+                  { label: 'Average', value: selectedFormatSummary?.bowling.average || '-' },
                   { label: 'Wide', value: selectedFormatSummary?.bowling.wides ?? 0 },
                   { label: 'No Ball', value: selectedFormatSummary?.bowling.no_balls ?? 0 },
                   { label: 'Dots', value: selectedFormatSummary?.bowling.dots ?? 0 },
@@ -1908,7 +1940,7 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
                           <td className="py-3 px-4 text-right text-slate-800">{f.bowling.runs_given}</td>
                           <td className="py-3 px-4 text-right font-bold text-slate-900">{f.bowling.wickets}</td>
                           <td className="py-3 px-4 text-right text-slate-800">{f.bowling.best_bowling}</td>
-                          <td className="py-3 px-4 text-right text-slate-800">{bowlingAverage(f.bowling)}</td>
+                          <td className="py-3 px-4 text-right text-slate-800">{f.bowling.average || '-'}</td>
                           <td className="py-3 px-4 text-right text-slate-800">{f.bowling.economy}</td>
                           <td className="py-3 px-4 text-right text-slate-800">{f.bowling.strike_rate}</td>
                           <td className="py-3 pl-4 text-right text-slate-800">{f.bowling.five_wicket_hauls}</td>
@@ -2110,7 +2142,7 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
                   { label: 'Not Out', value: selectedFormatSummary?.batting.not_outs ?? 0 },
                   { label: 'Runs', value: selectedFormatSummary?.batting.runs ?? 0 },
                   { label: 'Highest Score', value: selectedFormatSummary?.batting.highest_score ?? 0 },
-                  { label: 'Average', value: battingAverage(selectedFormatSummary?.batting) },
+                  { label: 'Average', value: selectedFormatSummary?.batting.average || '-' },
                 ].map((s) => (
                   <div key={s.label} className="p-3 rounded-xl bg-slate-50 border border-slate-100 text-center">
                     <p className="text-[10px] font-bold text-slate-600 uppercase mb-1">{s.label}</p>
@@ -2169,7 +2201,7 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
                           <td className="py-3 px-4 text-right text-slate-800">{f.batting.innings}</td>
                           <td className="py-3 px-4 text-right font-bold text-slate-900">{f.batting.runs}</td>
                           <td className="py-3 px-4 text-right text-slate-800">{f.batting.highest_score}</td>
-                          <td className="py-3 px-4 text-right font-bold text-slate-900">{battingAverage(f.batting)}</td>
+                          <td className="py-3 px-4 text-right font-bold text-slate-900">{f.batting.average || '-'}</td>
                           <td className="py-3 px-4 text-right text-slate-800">{f.batting.strike_rate}</td>
                           <td className="py-3 px-4 text-right text-slate-800">{f.batting.hundreds}</td>
                           <td className="py-3 pl-4 text-right text-slate-800">{f.batting.fifties}</td>
@@ -2303,7 +2335,7 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-3">
                 {[
-                  { label: 'Balling Average', value: tBowling?.summary.average ?? 0 },
+                  { label: 'Balling Average', value: tBowling?.summary.average || '-' },
                   { label: 'Strike Rate', value: tBowling?.summary.strike_rate ?? 0 },
                   { label: 'Maidens', value: tBowling?.summary.maidens ?? 0 },
                   { label: 'Best Bowling', value: tBowling?.summary.best_bowling || 'N/A' },
@@ -2447,7 +2479,7 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
                         <td className="py-3 px-4 text-right text-red-600 font-semibold">{r.wickets ?? 0}</td>
                         <td className="py-3 px-4 text-right text-slate-800">{r.fours ?? 0}</td>
                         <td className="py-3 px-4 text-right text-slate-800">{r.sixes ?? 0}</td>
-                        <td className="py-3 px-4 text-right text-slate-800">{r.average ?? '—'}</td>
+                        <td className="py-3 px-4 text-right text-slate-800">{r.average || '—'}</td>
                         <td className="py-3 pl-4 text-right text-slate-800">{r.economy ?? '—'}</td>
                       </tr>
                     ))}
@@ -2521,7 +2553,7 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
                   { label: 'Matches', value: tBatting?.summary.matches ?? 0 },
                   { label: 'Innings', value: tBatting?.summary.innings ?? 0 },
                   { label: 'Runs', value: tBatting?.summary.runs ?? 0 },
-                  { label: 'Average', value: tBatting?.summary.average ?? 0 },
+                  { label: 'Average', value: tBatting?.summary.average || '-' },
                   { label: 'Strike Rate', value: tBatting?.summary.strike_rate ?? 0 },
                   { label: 'Highest Score', value: tBatting?.summary.highest_score ?? 0 },
                 ].map((s) => (
@@ -3159,7 +3191,7 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
             {visibleVsTiles.map((t) => (
               <div key={t.key} className="p-3 rounded-xl bg-slate-50 border border-slate-100 text-center">
                 <p className="text-[10px] font-bold text-slate-600 uppercase mb-1">{t.label}</p>
-                <p className="text-xl font-bold text-slate-900">{tileValue(vsData?.[t.key])}</p>
+                <p className="text-xl font-bold text-slate-900">{t.key === 'average' && !vsData?.[t.key] ? '-' : tileValue(vsData?.[t.key])}</p>
               </div>
             ))}
           </div>

@@ -7,7 +7,7 @@ import { Search, ChevronLeft, ChevronRight, Users, FileSpreadsheet, CalendarCloc
 import { Fixture, Ground } from '../../types/tournament';
 import ScheduleMatchModal from './ScheduleMatchModal';
 import TournamentWinner from './TournamentWinner';
-import { tournamentProgress, getTournamentLifecycleStatus, TOURNAMENT_STATUS_BADGE, formatTournamentDateRange } from '../../utils/tournamentStatus';
+import { tournamentProgress, getTournamentLifecycleStatus, TOURNAMENT_STATUS_BADGE, isTournamentCancelled, CANCELLED_BADGE, formatTournamentDateRange } from '../../utils/tournamentStatus';
 
 interface TournamentDetails {
   id: string;
@@ -19,6 +19,8 @@ interface TournamentDetails {
   match_type?: string;
   test_days?: number | null;
   type?: string | null;
+  status?: string;
+  cancellation_reason?: string | null;
   grounds?: Ground[];
 }
 
@@ -98,7 +100,7 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
   }, []);
 
   const itemsPerPage = 12;
-  const filters = ['All', 'Live', 'Upcoming', 'Expired', 'Finished', 'Abandoned'];
+  const filters = ['All', 'Live', 'Upcoming', 'Expired', 'Finished', 'Abandoned', 'Cancelled'];
 
   // --- Fetch Tournament Details ---
   useEffect(() => {
@@ -170,6 +172,7 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
   // Until then, `venue`/`scheduled_date` may already be set (round-robin at
   // generation time), which is shown in its own Venue column, not the Action
   // column — the Action column only reflects link status.
+  const tournamentCancelled = isTournamentCancelled(tournament?.status);
   const rows: MatchRow[] = useMemo(() => {
     const fixtureRows: MatchRow[] = fixtures.map((fixture) => {
       const isLinked = !!(fixture.match && fixture.match_id);
@@ -237,6 +240,12 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
         badgeColor = 'bg-amber-600';
         type = 'Expired';
       }
+      // A cancelled tournament: every match that never went live / finished is cancelled too.
+      if (tournamentCancelled && neverStarted) {
+        statusLabel = 'Cancelled';
+        badgeColor = 'bg-amber-600';
+        type = 'Cancelled';
+      }
 
       return {
         key: `fixture-${fixture.id}`,
@@ -260,7 +269,7 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
     });
 
     return fixtureRows;
-  }, [fixtures, tournament?.end_date]);
+  }, [fixtures, tournament?.end_date, tournamentCancelled]);
 
   // Search & Filter Logic
   const filtered = rows.filter((r) => {
@@ -282,8 +291,8 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
           <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
             <div className="flex items-center gap-2 shrink-0">
               <h1 className="text-lg font-bold text-slate-900 break-words">{tournament.name}</h1>
-              <span className={`text-[10px] font-bold px-2 py-1 rounded-md shrink-0 ${TOURNAMENT_STATUS_BADGE[getTournamentLifecycleStatus(tournament.start_date, tournament.end_date)]}`}>
-                {getTournamentLifecycleStatus(tournament.start_date, tournament.end_date)}
+              <span className={`text-[10px] font-bold px-2 py-1 rounded-md shrink-0 ${tournamentCancelled ? CANCELLED_BADGE : TOURNAMENT_STATUS_BADGE[getTournamentLifecycleStatus(tournament.start_date, tournament.end_date)]}`}>
+                {tournamentCancelled ? 'CANCELLED' : getTournamentLifecycleStatus(tournament.start_date, tournament.end_date)}
               </span>
             </div>
             {tournament.match_type && (
@@ -307,6 +316,11 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
               <span className="text-md font-bold text-green-600">{calculateProgress()}% Complete</span>
             </div>
           </div>
+          {tournamentCancelled && (
+            <div className="mt-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800">
+              <span className="font-semibold">This tournament was cancelled.</span> Reason: {tournament.cancellation_reason || 'No reason provided.'}
+            </div>
+          )}
           <TournamentWinner tournamentId={tournamentId} variant="header" isSeries={tournament.type === 'bilateral_series'} />
         </div>
       )}
@@ -461,6 +475,8 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
                           >
                             <ExternalLink className="w-3.5 h-3.5" /> View Scoreboard →
                           </button>
+                        ) : tournamentCancelled && row.type === 'Cancelled' ? (
+                          <span className="inline-flex items-center px-3 py-1.5 rounded-lg bg-amber-50 text-amber-700 text-xs font-semibold" title="This tournament has been cancelled">Cancelled</span>
                         ) : row.type === 'Expired' ? (
                           <span className="inline-flex items-center px-3 py-1.5 rounded-lg bg-slate-100 text-slate-500 text-xs font-semibold">Expired</span>
                         ) : row.isLinked ? (

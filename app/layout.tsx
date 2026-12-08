@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: { default: "Khel Association", template: "%s - Khel.ai" },
+  title: { default: "Khel Association", template: "%s - Khel Association" },
   description: "Khel Association - manage tournaments, teams, players and matches",
   icons: { icon: "/Logo.png", apple: "/Logo.png" },
 };

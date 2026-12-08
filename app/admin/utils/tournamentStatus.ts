@@ -42,6 +42,10 @@ export function tournamentProgress(startDate?: string | null, endDate?: string |
   return Math.round(((now - start) / (end - start)) * 100);
 }
 
+// Cancelled is an explicit status set by an admin (with a reason); it overrides the date-based lifecycle.
+export const isTournamentCancelled = (status?: string | null): boolean => String(status ?? '').toLowerCase() === 'cancelled';
+export const CANCELLED_BADGE = 'bg-amber-600 text-white';
+
 // Tailwind classes for the badge's background+text, keyed by status.
 export const TOURNAMENT_STATUS_BADGE: Record<TournamentLifecycleStatus, string> = {
   LIVE: 'bg-red-500 text-white',

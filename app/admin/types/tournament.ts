@@ -28,6 +28,7 @@ export interface TournamentDetail {
   start_date: string;
   end_date: string;
   status?: string;
+  cancellation_reason?: string | null;
   grounds?: Ground[];
 }
 
