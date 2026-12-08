@@ -154,6 +154,10 @@ const ActivePlayers = () => {
   const [successInfo, setSuccessInfo] = useState<SuccessInfo | null>(null);
   // Friendly error popup shown to the admin whenever an action fails.
   const [errorInfo, setErrorInfo] = useState<SuccessInfo | null>(null);
+  // Inline "required" messages for the Renewal / Guest / Transfer popups.
+  const [actionErrors, setActionErrors] = useState<Record<string, string>>({});
+  const [registerClubsLoading, setRegisterClubsLoading] = useState(false);
+  const [playersLoaded, setPlayersLoaded] = useState(false);
 
   // Form States for Modals
   const [selectedPlayer, setSelectedPlayer] = useState<Player | null>(null);
@@ -306,6 +310,9 @@ const ActivePlayers = () => {
       }
     } catch (error) {
       console.error("Failed to fetch players", error);
+      setErrorInfo({ title: 'Could not load players', message: 'We could not load the players list. Please check your internet connection and refresh the page.' });
+    } finally {
+      setPlayersLoaded(true);
     }
   };
 
@@ -416,6 +423,7 @@ const ActivePlayers = () => {
   };
 
   const fetchRegisterClubs = async (districtId: string) => {
+    setRegisterClubsLoading(true);
     try {
       const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/kca/clubs?districtId=${districtId}`, {
         credentials: 'include', headers: {}
@@ -426,8 +434,48 @@ const ActivePlayers = () => {
     } catch (error) {
       console.error("Failed to fetch clubs for registration", error);
       setRegisterClubs([]);
+    } finally {
+      setRegisterClubsLoading(false);
     }
   };
+
+  // An inline error disappears as soon as its field gets a value.
+  useEffect(() => {
+    setActionErrors((prev) => {
+      if (Object.keys(prev).length === 0) return prev;
+      const next = { ...prev };
+      if (selectedPlayer) delete next.player;
+      if (selectedSeason) delete next.season;
+      if (selectedClub) delete next.club;
+      if (guestDistrict) delete next.district;
+      return Object.keys(next).length === Object.keys(prev).length ? prev : next;
+    });
+  }, [selectedPlayer, selectedSeason, selectedClub, guestDistrict]);
+
+  // Only one dropdown may be open at a time.
+  const closeAllDropdowns = () => {
+    setPlayerDropdownOpen(false); setSeasonDropdownOpen(false); setClubDropdownOpen(false); setDistrictDropdownOpen(false);
+    setRegisterDistrictDropdownOpen(false); setRegisterClubDropdownOpen(false); setRegisterSeasonDropdownOpen(false);
+    setEditBattingHandDropdownOpen(false); setEditBowlingTypeDropdownOpen(false);
+    setRegisterBattingHandDropdownOpen(false); setRegisterBowlingTypeDropdownOpen(false);
+    setRegisterRoleDropdownOpen(false); setEditRoleDropdownOpen(false);
+  };
+
+  // Esc closes the open popup (unless a request is in flight).
+  useEffect(() => {
+    if (!activeModal) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || registerSubmitting || editSubmitting || loading) return;
+      if (playerDropdownOpen || seasonDropdownOpen || clubDropdownOpen || districtDropdownOpen || registerDistrictDropdownOpen || registerClubDropdownOpen || registerSeasonDropdownOpen || editBattingHandDropdownOpen || editBowlingTypeDropdownOpen || registerBattingHandDropdownOpen || registerBowlingTypeDropdownOpen || registerRoleDropdownOpen || editRoleDropdownOpen) {
+        closeAllDropdowns(); // first Esc just folds an open list
+        return;
+      }
+      closeModal();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  });
 
   const closeModal = () => {
     setActiveModal(null);
@@ -446,6 +494,7 @@ const ActivePlayers = () => {
     setDistrictDropdownOpen(false);
     setRegisterForm({ ...initialRegisterForm, seasonId: activeSeasons[0]?.id || '' });
     setRegisterErrors({});
+    setActionErrors({});
     setRegisterClubs([]);
     setRegisterDistrictDropdownOpen(false);
     setRegisterClubDropdownOpen(false);
@@ -461,18 +510,17 @@ const ActivePlayers = () => {
   const handleSeasonRenewalSubmit = async () => {
     log.info('renewal submit started', { playerId: selectedPlayer?.id, seasonId: selectedSeason, clubId: selectedClub });
     if (loading) return;
-    if (!selectedPlayer) {
-      setErrorInfo({ title: 'Select a player', message: 'Please choose the player you want to renew.' });
-      return;
+    {
+      const errs: Record<string, string> = {};
+      if (!selectedPlayer) errs.player = 'Please select a player';
+      if (!selectedSeason) errs.season = 'Please select a season';
+      if (!selectedClub) errs.club = 'Please select the club the player will play for';
+      if (Object.keys(errs).length) {
+        setActionErrors(errs);
+        return;
+      }
     }
-    if (!selectedSeason) {
-      setErrorInfo({ title: 'Select a season', message: 'Please choose the season for the renewal.' });
-      return;
-    }
-    if (!selectedClub) {
-      setErrorInfo({ title: 'Club is required', message: 'Please choose the club the player will play for this season.' });
-      return;
-    }
+    if (!selectedPlayer) return;
     const seasonName = activeSeasons.find((s) => s.id === selectedSeason)?.name || 'this season';
     const alreadyActive = selectedPlayer.registrations?.some(
       (r) => r.season?.id === selectedSeason && r.status !== 'CANCELLED' && r.status !== 'REJECTED'
@@ -518,10 +566,19 @@ const ActivePlayers = () => {
 
   const handleGuestPlayerSubmit = async () => {
     log.info('guest registration submit started', { playerId: selectedPlayer?.id, seasonId: selectedSeason, clubId: selectedClub, districtId: guestDistrict });
-    if (!selectedPlayer || !selectedSeason || !selectedClub || !guestDistrict) {
-      log.warn('guest registration blocked: missing required selection', { playerId: selectedPlayer?.id, seasonId: selectedSeason, clubId: selectedClub, districtId: guestDistrict });
-      return;
+    {
+      const errs: Record<string, string> = {};
+      if (!selectedPlayer) errs.player = 'Please select a player';
+      if (!selectedSeason) errs.season = 'Please select a season';
+      if (!guestDistrict) errs.district = 'Please select the guest district';
+      if (!selectedClub) errs.club = guestDistrict ? 'Please select the guest club' : 'Select a district first, then a club';
+      if (Object.keys(errs).length) {
+        log.warn('guest registration blocked: missing required selection', errs);
+        setActionErrors(errs);
+        return;
+      }
     }
+    if (!selectedPlayer) return;
     try {
       setLoading(true);
       const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/kca/register/guest`, {
@@ -557,10 +614,19 @@ const ActivePlayers = () => {
 
   const handleTransferSubmit = async () => {
     log.info('transfer submit started', { playerId: selectedPlayer?.id, toClubId: selectedClub, seasonId: selectedSeason });
-    if (!selectedPlayer || !selectedClub || !selectedSeason) {
-      log.warn('transfer blocked: missing required selection', { playerId: selectedPlayer?.id, toClubId: selectedClub, seasonId: selectedSeason });
-      return;
+    {
+      const errs: Record<string, string> = {};
+      if (!selectedPlayer) errs.player = 'Please select the player to transfer';
+      if (!selectedClub) errs.club = 'Please select the club the player is moving to';
+      else if (selectedPlayer && (selectedPlayer.homeClub?.id === selectedClub)) errs.club = 'The player already belongs to this club. Choose a different club';
+      if (!selectedSeason) errs.season = 'Please select a season';
+      if (Object.keys(errs).length) {
+        log.warn('transfer blocked: missing required selection', errs);
+        setActionErrors(errs);
+        return;
+      }
     }
+    if (!selectedPlayer) return;
     try {
       setLoading(true);
       const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/kca/transfers`, {
@@ -593,7 +659,7 @@ const ActivePlayers = () => {
     }
   };
 
-  const validateRegisterForm = () => {
+  const computeRegisterErrors = () => {
     const newErrors: Record<string, string> = {};
     const firstNameErr = personNameError(registerForm.firstName, 'First name');
     if (firstNameErr) newErrors.firstName = firstNameErr;
@@ -609,11 +675,32 @@ const ActivePlayers = () => {
     if (!registerForm.homeDistrictId) newErrors.homeDistrictId = 'Required';
     if (!registerForm.homeClubId) newErrors.homeClubId = 'Required';
     if (!registerForm.country.trim()) newErrors.country = 'Required';
+    return newErrors;
+  };
+
+  const validateRegisterForm = () => {
+    const newErrors = computeRegisterErrors();
     if (Object.keys(newErrors).length) log.warn('register validation failed', newErrors);
     else log.debug('register validation passed');
     setRegisterErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
+
+  // Fields that already show an error are re-checked as the admin edits, so the message disappears
+  // the moment the value becomes valid instead of waiting for the next Done click.
+  useEffect(() => {
+    setRegisterErrors((prev) => {
+      const keys = Object.keys(prev).filter((k) => k !== 'submit' && prev[k]);
+      if (keys.length === 0) return prev;
+      const fresh = computeRegisterErrors();
+      const next: Record<string, string> = {};
+      keys.forEach((k) => { if (fresh[k]) next[k] = fresh[k]; });
+      if (prev.submit) next.submit = prev.submit;
+      const same = keys.every((k) => next[k] === prev[k]) && Object.keys(next).length === Object.keys(prev).filter((k) => prev[k]).length;
+      return same ? prev : next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [registerForm]);
 
   const handleRegisterSubmit = async () => {
     log.info('register submit started', registerForm);
@@ -685,7 +772,7 @@ const ActivePlayers = () => {
     }
   };
 
-  const validateEditForm = () => {
+  const computeEditErrors = () => {
     const newErrors: Record<string, string> = {};
     const firstNameErr = personNameError(editForm.firstName, 'First name');
     if (firstNameErr) newErrors.firstName = firstNameErr;
@@ -696,11 +783,30 @@ const ActivePlayers = () => {
     }
     if (!editForm.phone || !isValidPhoneNumber(editForm.phone)) newErrors.phone = 'Invalid mobile number';
     if (!editForm.country.trim()) newErrors.country = 'Required';
+    return newErrors;
+  };
+
+  const validateEditForm = () => {
+    const newErrors = computeEditErrors();
     if (Object.keys(newErrors).length) log.warn('edit validation failed', newErrors);
     else log.debug('edit validation passed');
     setEditErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
+
+  useEffect(() => {
+    setEditErrors((prev) => {
+      const keys = Object.keys(prev).filter((k) => k !== 'submit' && prev[k]);
+      if (keys.length === 0) return prev;
+      const fresh = computeEditErrors();
+      const next: Record<string, string> = {};
+      keys.forEach((k) => { if (fresh[k]) next[k] = fresh[k]; });
+      if (prev.submit) next.submit = prev.submit;
+      const same = keys.every((k) => next[k] === prev[k]) && Object.keys(next).length === Object.keys(prev).filter((k) => prev[k]).length;
+      return same ? prev : next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editForm]);
 
   const handleEditSubmit = async () => {
     log.info('edit submit started', { playerId: selectedPlayer?.id, ...editForm });
@@ -926,10 +1032,12 @@ const ActivePlayers = () => {
                   </tr>
                 );
               })}
-              {visiblePlayers.length === 0 && searchQuery.trim() && (
+              {playersLoaded && visiblePlayers.length === 0 && (
                 <tr>
                   <td colSpan={7} className="py-10 text-center text-sm text-gray-500">
-                    No player found for “{searchQuery.trim()}”. Check the spelling before registering a new player.
+                    {searchQuery.trim()
+                      ? `No players found for “${searchQuery.trim()}”. Check the spelling before registering a new player.`
+                      : 'No players have been registered yet. Use Register Player to add the first one.'}
                   </td>
                 </tr>
               )}
@@ -937,8 +1045,8 @@ const ActivePlayers = () => {
           </table>
         </div>
 
-        {/* Pagination Section — hidden when there are no players (kept on later pages so an empty page can still go back) */}
-        {(visiblePlayers.length > 0 || currentPage > 1) && (
+        {/* Pagination Section — always shown once loaded (a single page when the list is empty) */}
+        {playersLoaded && (
         <div className="flex items-center justify-center gap-2 pt-8 pb-2">
           <button
             disabled={currentPage <= 1}
@@ -1001,6 +1109,7 @@ const ActivePlayers = () => {
                   <span>{selectedPlayer ? (selectedPlayer.firstName ? `${selectedPlayer.firstName} ${selectedPlayer.lastName}` : (selectedPlayer.name || selectedPlayer.email || selectedPlayer.id)) : "Select Player"}</span>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#83878D" strokeWidth="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
                 </div>
+                {actionErrors.player && <p className="text-red-500 text-xs mt-1">{actionErrors.player}</p>}
                 {playerDropdownOpen && (
                   <div className="absolute z-10 w-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg max-h-48 overflow-y-auto">
                     {(allPlayers.length > 0 ? allPlayers : playersData).map((p) => (
@@ -1025,6 +1134,7 @@ const ActivePlayers = () => {
                   <span>{selectedSeason ? activeSeasons.find(s => s.id === selectedSeason)?.name || activeSeasons.find(s => s.id === selectedSeason)?.year || activeSeasons.find(s => s.id === selectedSeason)?.id : "Select Active Season"}</span>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#83878D" strokeWidth="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
                 </div>
+                {actionErrors.season && <p className="text-red-500 text-xs mt-1">{actionErrors.season}</p>}
                 {seasonDropdownOpen && (
                   <div className="absolute z-10 w-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg max-h-48 overflow-y-auto">
                     {activeSeasons.map((s) => (
@@ -1049,6 +1159,7 @@ const ActivePlayers = () => {
                   <span>{selectedClub ? clubs.find(c => c.id === selectedClub)?.name : "Enter Club"}</span>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#83878D" strokeWidth="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
                 </div>
+                {actionErrors.club && <p className="text-red-500 text-xs mt-1">{actionErrors.club}</p>}
                 {clubDropdownOpen && (
                   <div className="absolute z-10 w-full bottom-full mb-1 bg-white border border-gray-200 rounded-xl shadow-lg max-h-48 overflow-y-auto">
                     {clubs.map((c) => (
@@ -1097,6 +1208,7 @@ const ActivePlayers = () => {
                   <span>{selectedPlayer ? (selectedPlayer.firstName ? `${selectedPlayer.firstName} ${selectedPlayer.lastName}` : (selectedPlayer.name || selectedPlayer.email || selectedPlayer.id)) : "Select Player"}</span>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#83878D" strokeWidth="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
                 </div>
+                {actionErrors.player && <p className="text-red-500 text-xs mt-1">{actionErrors.player}</p>}
                 {playerDropdownOpen && (
                   <div className="absolute z-10 w-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg max-h-48 overflow-y-auto">
                     {(allPlayers.length > 0 ? allPlayers : playersData).map((p) => (
@@ -1121,6 +1233,7 @@ const ActivePlayers = () => {
                   <span>{selectedSeason ? activeSeasons.find(s => s.id === selectedSeason)?.name || activeSeasons.find(s => s.id === selectedSeason)?.year || activeSeasons.find(s => s.id === selectedSeason)?.id : "Select Active Season"}</span>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#83878D" strokeWidth="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
                 </div>
+                {actionErrors.season && <p className="text-red-500 text-xs mt-1">{actionErrors.season}</p>}
                 {seasonDropdownOpen && (
                   <div className="absolute z-10 w-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg max-h-48 overflow-y-auto">
                     {activeSeasons.map((s) => (
@@ -1145,6 +1258,7 @@ const ActivePlayers = () => {
                   <span>{guestDistrict ? districts.find(d => d.id === guestDistrict)?.name : "Enter Guest District"}</span>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#83878D" strokeWidth="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
                 </div>
+                {actionErrors.district && <p className="text-red-500 text-xs mt-1">{actionErrors.district}</p>}
                 {districtDropdownOpen && (
                   <div className="absolute z-10 w-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg max-h-48 overflow-y-auto">
                     {districts.map((d) => (
@@ -1173,6 +1287,7 @@ const ActivePlayers = () => {
                   <span>{selectedClub ? clubs.find(c => c.id === selectedClub)?.name : "Enter Club"}</span>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#83878D" strokeWidth="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
                 </div>
+                {actionErrors.club && <p className="text-red-500 text-xs mt-1">{actionErrors.club}</p>}
                 {clubDropdownOpen && (
                   <div className="absolute z-10 w-full bottom-full mb-1 bg-white border border-gray-200 rounded-xl shadow-lg max-h-48 overflow-y-auto">
                     {clubs.map((c) => (
@@ -1220,6 +1335,7 @@ const ActivePlayers = () => {
                   <span>{selectedPlayer ? (selectedPlayer.firstName ? `${selectedPlayer.firstName} ${selectedPlayer.lastName}` : (selectedPlayer.name || selectedPlayer.email || selectedPlayer.id)) : "Select Player"}</span>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#83878D" strokeWidth="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
                 </div>
+                {actionErrors.player && <p className="text-red-500 text-xs mt-1">{actionErrors.player}</p>}
                 {playerDropdownOpen && (
                   <div className="absolute z-10 w-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg max-h-48 overflow-y-auto">
                     {(allPlayers.length > 0 ? allPlayers : playersData).map((p) => (
@@ -1244,6 +1360,7 @@ const ActivePlayers = () => {
                   <span>{selectedClub ? clubs.find(c => c.id === selectedClub)?.name : "Enter Club"}</span>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#83878D" strokeWidth="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
                 </div>
+                {actionErrors.club && <p className="text-red-500 text-xs mt-1">{actionErrors.club}</p>}
                 {clubDropdownOpen && (
                   <div className="absolute z-10 w-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg max-h-48 overflow-y-auto">
                     {clubs.map((c) => (
@@ -1268,6 +1385,7 @@ const ActivePlayers = () => {
                   <span>{selectedSeason ? activeSeasons.find(s => s.id === selectedSeason)?.name || activeSeasons.find(s => s.id === selectedSeason)?.year || activeSeasons.find(s => s.id === selectedSeason)?.id : "Select Active Season"}</span>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#83878D" strokeWidth="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
                 </div>
+                {actionErrors.season && <p className="text-red-500 text-xs mt-1">{actionErrors.season}</p>}
                 {seasonDropdownOpen && (
                   <div className="absolute z-10 w-full bottom-full mb-1 bg-white border border-gray-200 rounded-xl shadow-lg max-h-48 overflow-y-auto">
                     {activeSeasons.map((s) => (
@@ -1549,8 +1667,10 @@ const ActivePlayers = () => {
                   </div>
                   {registerClubDropdownOpen && registerForm.homeDistrictId && (
                     <div className="absolute z-10 w-full bottom-full mb-1 bg-white border border-gray-200 rounded-xl shadow-lg max-h-48 overflow-y-auto">
-                      {registerClubs.length === 0 ? (
-                        <div className="p-3 text-sm text-gray-400">No clubs available</div>
+                      {registerClubsLoading ? (
+                        <div className="p-3 text-sm text-gray-400">Loading clubs…</div>
+                      ) : registerClubs.length === 0 ? (
+                        <div className="p-3 text-sm text-gray-400">No clubs available for this district</div>
                       ) : (
                         registerClubs.map((c) => (
                           <div

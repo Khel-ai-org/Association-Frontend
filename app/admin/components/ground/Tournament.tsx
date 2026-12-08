@@ -5,7 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Search, ChevronLeft, ChevronRight, Users, CalendarDays } from 'lucide-react';
 import stadiumImage from '../../../../public/stadium.png'; // Ensure this path is correct
-import { tournamentProgress, tournamentStart, tournamentEnd, getTournamentLifecycleStatus, TOURNAMENT_STATUS_BADGE, formatTournamentDateRange } from '../../utils/tournamentStatus';
+import { tournamentProgress, tournamentStart, tournamentEnd, getTournamentLifecycleStatus, TOURNAMENT_STATUS_BADGE, isTournamentCancelled, CANCELLED_BADGE, formatTournamentDateRange } from '../../utils/tournamentStatus';
 import MatchTypeFilter from '../tournament/MatchTypeFilter';
 import TournamentWinner from '../tournament/TournamentWinner';
 
@@ -19,6 +19,8 @@ interface Tournament {
   start_date: string;
   end_date: string;
   created_at?: string;
+  status?: string;
+  cancellation_reason?: string | null;
 }
 
 interface TournamentListProps {
@@ -56,21 +58,22 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
           const data = await response.json();
           const now = new Date();
 
-          // Sort Logic: Live -> Upcoming -> Completed
+          // Sort Logic: Live -> Upcoming -> Completed -> Cancelled
           const sorted = (data as Tournament[]).sort((a, b) => {
             const aStart = tournamentStart(a.start_date) ?? new Date(NaN);
             const aEnd = tournamentEnd(a.end_date) ?? new Date(NaN);
             const bStart = tournamentStart(b.start_date) ?? new Date(NaN);
             const bEnd = tournamentEnd(b.end_date) ?? new Date(NaN);
 
-            const getWeight = (start: Date, end: Date) => {
+            const getWeight = (start: Date, end: Date, cancelled: boolean) => {
+              if (cancelled) return 3;                 // Cancelled last
               if (now >= start && now <= end) return 0; // Live
               if (now < start) return 1;               // Upcoming
               return 2;                                // Past
             };
 
-            const weightA = getWeight(aStart, aEnd);
-            const weightB = getWeight(bStart, bEnd);
+            const weightA = getWeight(aStart, aEnd, isTournamentCancelled(a.status));
+            const weightB = getWeight(bStart, bEnd, isTournamentCancelled(b.status));
             if (weightA !== weightB) return weightA - weightB;
             // Live (weight 0): most recently created first (falls back to the
             // latest start date if the API doesn't send created_at).
@@ -158,7 +161,8 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
           ) : currentItems.length > 0 ? (
             currentItems.map((t) => {
               const lifecycleStatus = getTournamentLifecycleStatus(t.start_date, t.end_date);
-              const isLive = lifecycleStatus === 'LIVE';
+              const isCancelled = isTournamentCancelled(t.status);
+              const isLive = lifecycleStatus === 'LIVE' && !isCancelled;
               const progress = getProgress(t.start_date, t.end_date);
 
               return (
@@ -178,9 +182,9 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent p-4 flex flex-col justify-between">
                       <div className="flex justify-end">
-                        <span className={`text-[10px] font-bold px-2 py-1 rounded-[6px] flex items-center gap-1 ${TOURNAMENT_STATUS_BADGE[lifecycleStatus]}`}>
+                        <span className={`text-[10px] font-bold px-2 py-1 rounded-[6px] flex items-center gap-1 ${isCancelled ? CANCELLED_BADGE : TOURNAMENT_STATUS_BADGE[lifecycleStatus]}`}>
                           {isLive && <span className="w-1.5 h-1.5 bg-white rounded-full animate-pulse"></span>}
-                          {lifecycleStatus}
+                          {isCancelled ? 'CANCELLED' : lifecycleStatus}
                         </span>
                       </div>
                       <p className="text-xs font-semibold text-white/90 uppercase tracking-wider">{t.match_type || 'T20'}</p>
@@ -204,6 +208,12 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
                         <CalendarDays className="w-3.5 h-3.5 shrink-0" />
                         <span className="truncate">{formatTournamentDateRange(t.start_date, t.end_date)}</span>
                       </div>
+                      {isCancelled && (
+                        <div className="mt-2 rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-[11px] text-amber-800 truncate">
+                          <span className="font-semibold">Cancelled:</span>{' '}
+                          <span title={t.cancellation_reason || undefined}>{t.cancellation_reason || 'No reason provided.'}</span>
+                        </div>
+                      )}
                       {/* shown whenever the final has been decided, even if the end date hasn't passed yet */}
                       {lifecycleStatus !== 'UPCOMING' && <TournamentWinner tournamentId={t.id} isSeries={t.type === 'bilateral_series'} />}
 

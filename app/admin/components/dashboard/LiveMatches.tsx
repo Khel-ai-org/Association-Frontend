@@ -5,6 +5,7 @@ import { useEffect, useState, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { Search, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Fixture } from '../../types/tournament';
+import { isTournamentCancelled } from '../../utils/tournamentStatus';
 import { createLogger } from '@/app/utils/logger';
 
 const log = createLogger('LiveMatches');
@@ -13,6 +14,7 @@ interface TournamentSummary {
   id: string;
   name: string;
   end_date?: string;
+  status?: string;
 }
 
 // One row per tournament fixture, flattened for display — built entirely
@@ -67,7 +69,8 @@ export default function LiveMatches() {
           return;
         }
         const listJson = await listRes.json();
-        const resolved: TournamentSummary[] = listJson?.data || [];
+        // Cancelled tournaments never show their matches on the dashboard.
+        const resolved: TournamentSummary[] = ((listJson?.data || []) as TournamentSummary[]).filter((t) => !isTournamentCancelled(t.status));
 
         // 2. Fetch fixtures for every tournament.
         const fixtureResults = await Promise.all(

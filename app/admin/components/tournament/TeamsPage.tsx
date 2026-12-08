@@ -10,7 +10,7 @@ import AddTeamsModal from './AddTeamsModal';
 import GenerateFixtureModal from './GenerateFixtureModal';
 import StatusModal from '@/app/components/auth/StatusModal';
 import { friendlyError } from '../../utils/friendlyError';
-import { tournamentProgress } from '../../utils/tournamentStatus';
+import { tournamentProgress, isTournamentCancelled, CANCELLED_BADGE } from '../../utils/tournamentStatus';
 
 interface TeamsPageProps {
   tournamentId: string;
@@ -65,6 +65,8 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const isBilateral = tournament?.type === 'bilateral_series';
+  const isCancelled = isTournamentCancelled(tournament?.status);
+  const cancelledTip = 'This tournament has been cancelled';
   const [isAddTeamsOpen, setIsAddTeamsOpen] = useState(false);
   const [isGenerateFixtureOpen, setIsGenerateFixtureOpen] = useState(false);
   const [fixturesExist, setFixturesExist] = useState(false);
@@ -293,7 +295,15 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
       {tournament && (
         <div className="w-full bg-white rounded-xl border border-slate-200 p-4 shadow-xs grid grid-cols-1 md:flex md:flex-row items-center gap-4">
           <div className="w-full md:flex-1 min-w-0">
-            <h1 className="text-lg font-bold text-slate-900 truncate">{tournament.name}</h1>
+            <div className="flex items-center gap-2 min-w-0">
+              <h1 className="text-lg font-bold text-slate-900 truncate">{tournament.name}</h1>
+              {isCancelled && <span className={`text-[10px] font-bold px-2 py-1 rounded-md shrink-0 ${CANCELLED_BADGE}`}>CANCELLED</span>}
+            </div>
+            {isCancelled && (
+              <p className="text-xs text-amber-800 mt-1 break-words">
+                <span className="font-semibold">Reason:</span> {tournament.cancellation_reason || 'No reason provided.'}
+              </p>
+            )}
           </div>
           <div className="hidden md:block h-8 w-[1px] bg-slate-200" />
           <div className="flex flex-wrap items-center justify-center gap-4 md:gap-6 flex-1 w-full">
@@ -326,9 +336,11 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
             </div>
             <button
               onClick={() => setIsAddTeamsOpen(true)}
-              disabled={teams.length >= (tournament?.team_count ?? 0) || fixturesExist}
+              disabled={isCancelled || teams.length >= (tournament?.team_count ?? 0) || fixturesExist}
               title={
-                fixturesExist
+                isCancelled
+                  ? cancelledTip
+                  : fixturesExist
                   ? 'The fixture has already been generated — teams can no longer be added'
                   : teams.length >= (tournament?.team_count ?? 0)
                   ? 'All teams have already been added'
@@ -361,9 +373,10 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
                       setEditName(team.name);
                       setTeamActionError('');
                     }}
-                    title="Edit team name"
+                    disabled={isCancelled}
+                    title={isCancelled ? cancelledTip : 'Edit team name'}
                     aria-label="Edit team name"
-                    className="w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center rounded-full bg-white border border-slate-200 text-slate-500 shadow-sm hover:bg-[#0F1117] hover:border-[#0F1117] hover:text-white active:scale-90 transition-all cursor-pointer"
+                    className="disabled:opacity-40 disabled:pointer-events-none w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center rounded-full bg-white border border-slate-200 text-slate-500 shadow-sm hover:bg-[#0F1117] hover:border-[#0F1117] hover:text-white active:scale-90 transition-all cursor-pointer"
                   >
                     <Pencil className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                   </button>
@@ -372,9 +385,10 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
                       setDeletingTeam(team);
                       setTeamActionError('');
                     }}
-                    title="Delete team"
+                    disabled={isCancelled}
+                    title={isCancelled ? cancelledTip : 'Delete team'}
                     aria-label="Delete team"
-                    className="w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center rounded-full bg-white border border-slate-200 text-slate-500 shadow-sm hover:bg-red-500 hover:border-red-500 hover:text-white active:scale-90 transition-all cursor-pointer"
+                    className="disabled:opacity-40 disabled:pointer-events-none w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center rounded-full bg-white border border-slate-200 text-slate-500 shadow-sm hover:bg-red-500 hover:border-red-500 hover:text-white active:scale-90 transition-all cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                   </button>
@@ -389,7 +403,9 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
                 {fixturesExist && (team.team_id || team.team?.id) && (
                   <button
                     onClick={() => router.push(`/admin/tournament/${tournamentId}/teams/${team.team_id || team.team?.id}/squad`)}
-                    className="mt-3 flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-[#0F1117] hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                    disabled={isCancelled}
+                    title={isCancelled ? cancelledTip : undefined}
+                    className="disabled:opacity-40 disabled:cursor-not-allowed mt-3 flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-[#0F1117] hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
                   >
                     <PlusCircle className="w-3.5 h-3.5" /> Add Players
                   </button>
@@ -454,10 +470,12 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
                 </p>
               )}
               <button
-                disabled={teams.length === 0 || teams.length < (tournament?.team_count ?? 0)}
+                disabled={isCancelled || teams.length === 0 || teams.length < (tournament?.team_count ?? 0)}
                 onClick={() => setIsGenerateFixtureOpen(true)}
                 title={
-                  teams.length < (tournament?.team_count ?? 0)
+                  isCancelled
+                    ? cancelledTip
+                    : teams.length < (tournament?.team_count ?? 0)
                     ? `Add all ${tournament?.team_count ?? 0} teams before generating the fixture (${teams.length} added so far)`
                     : undefined
                 }
