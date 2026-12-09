@@ -182,6 +182,8 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
   const [inningBalls, setInningBalls] = useState<any[]>([]);
   const [superoverBalls, setSuperoverBalls] = useState<any[]>([]);
   const [selectedBallData, setSelectedBallData] = useState<any>(null);
+  // Hover card over a timeline ball: appeal + referee comment/judgement, positioned from the ball's screen rect.
+  const [ballTip, setBallTip] = useState<{ ball: any; appeal?: Appeal; x: number; y: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [playerSearchTerm, setPlayerSearchTerm] = useState("");
@@ -600,6 +602,15 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
     window.addEventListener("focus", fetchTrajectoryBalls);
     return () => window.removeEventListener("focus", fetchTrajectoryBalls);
   }, [matchId, SCORING_API_BASE, selectedBallId]);
+
+  // Reflect a freshly saved referee comment/judgement on the ball without refetching.
+  const patchBall = (ballId: number | undefined, patch: Record<string, unknown>) => {
+    if (ballId === undefined) return;
+    const apply = (list: any[]) => list.map((b) => (b.id === ballId ? { ...b, ...patch } : b));
+    setInningBalls(apply);
+    setSuperoverBalls(apply);
+    setSelectedBallData((prev: any) => (prev && prev.id === ballId ? { ...prev, ...patch } : prev));
+  };
 
   const topBatsmen = useMemo(() => {
     const targetInning = activeInnings === '1st' ? scorecard?.innings_1 : scorecard?.innings_2;
@@ -1669,16 +1680,37 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
                   {ballTimeline[key].sort((a, b) => a.id - b.id).map((ball) => {
                     const { label, bgColor } = getBallDisplay(ball);
                     const isSelected = selectedBallData?.id === ball.id;
-                    
+                    const ballAppealKey = ball.is_superover
+                      ? `SO${ball.superover_number}_${ball.over_number}`
+                      : `${ball.over_number}${ball.is_wide ? "_WD" : ball.is_no_ball ? "_NB" : ""}`;
+                    const ballAppeal: Appeal | undefined = appealLookup[ballAppealKey] || appealLookup[ball.over_number];
+                    const hasAppeal = !!ballAppeal;
+                    const hasTipInfo = hasAppeal || !!ball.mr_comments || !!ball.mr_judgement;
+
                     return (
-                      <button 
-                        key={ball.id} 
-                        onClick={() => setSelectedBallData(ball)}
-                        className={`w-10 h-10 rounded-xl flex-shrink-0 flex items-center justify-center text-[12px] font-bold border-2 transition-all 
-                        ${isSelected ? 'ring-2 ring-offset-2 ring-green-400' : ''} ${bgColor}`}
+                      <div
+                        key={ball.id}
+                        className="relative flex-shrink-0"
+                        onMouseEnter={(e) => {
+                          if (!hasTipInfo) return;
+                          const r = e.currentTarget.getBoundingClientRect();
+                          setBallTip({ ball, appeal: ballAppeal, x: r.left + r.width / 2, y: r.bottom });
+                        }}
+                        onMouseLeave={() => setBallTip(null)}
                       >
-                        {label}
-                      </button>
+                        {hasAppeal && (
+                          <span title="Appeal" className="absolute -top-2 -right-2 z-10 px-1 rounded bg-violet-600 text-white border border-violet-700 text-[8px] leading-3 font-bold uppercase pointer-events-none">
+                            AP
+                          </span>
+                        )}
+                        <button
+                          onClick={() => setSelectedBallData(ball)}
+                          className={`w-10 h-10 rounded-xl flex-shrink-0 flex items-center justify-center text-[12px] font-bold border-2 transition-all
+                          ${isSelected ? 'ring-2 ring-offset-2 ring-green-400' : ''} ${bgColor}`}
+                        >
+                          {label}
+                        </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -2093,6 +2125,34 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
         </div>
       )}
 
+      {ballTip && (
+        <div
+          className="fixed z-[60] w-64 -translate-x-1/2 rounded-xl border border-slate-200 bg-white p-3 text-left shadow-xl pointer-events-none"
+          style={{ left: Math.min(Math.max(ballTip.x, 140), (typeof window !== 'undefined' ? window.innerWidth : 1200) - 140), top: ballTip.y + 8 }}
+        >
+          <p className="mb-1.5 text-xs font-bold text-slate-900">Ball {ballTip.ball.over_number}</p>
+          <div className="space-y-1 text-xs text-slate-700">
+            {ballTip.appeal && (
+              <p className="font-semibold">
+                <span className="text-slate-500">Appeal : </span>
+                {[ballTip.appeal.appeal_type, ballTip.appeal.status].filter(Boolean).join(' • ')}
+                {ballTip.appeal.metadata?.umpire ? ` (${ballTip.appeal.metadata.umpire})` : ''}
+              </p>
+            )}
+            {ballTip.ball.mr_comments && (
+              <p className="max-h-20 overflow-hidden break-words font-semibold">
+                <span className="text-slate-500">Comment : </span>{String(ballTip.ball.mr_comments)}
+              </p>
+            )}
+            {ballTip.ball.mr_judgement && (
+              <p className="max-h-20 overflow-hidden break-words font-semibold">
+                <span className="text-slate-500">Judgement : </span>{String(ballTip.ball.mr_judgement)}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* --- ADD COMMENT MODAL COMPONENT RENDER --- */}
       <AddCommentModal 
         isOpen={isAddCommentOpen} 
@@ -2100,9 +2160,8 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
         ballInfo={selectedBallData} 
         matchId={matchId} 
         matchData={scorecard}
-        onConfirm={(comment) => {
-          // You can also refresh or append locally if needed
-        }} 
+        existingComment={selectedBallData?.mr_comments}
+        onConfirm={(comment) => patchBall(selectedBallData?.id, { mr_comments: comment })} 
       />
 
       {/* --- MR JUDGEMENT MODAL COMPONENT RENDER --- */}
@@ -2111,9 +2170,8 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
         onClose={() => setIsMrJudgementOpen(false)} 
         matchId={matchId} 
         ballId={selectedBallData?.id} 
-        onConfirm={(judgement) => {
-          // You can also refresh or append locally if needed
-        }} 
+        existingJudgement={selectedBallData?.mr_judgement}
+        onConfirm={(judgement) => patchBall(selectedBallData?.id, { mr_judgement: judgement })} 
       />
 
       {/* --- TAKE ACTION 5-TAB MODAL COMPONENT RENDER --- */}

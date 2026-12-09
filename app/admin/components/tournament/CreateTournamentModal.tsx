@@ -429,7 +429,7 @@ export default function CreateTournamentModal({ isOpen, onClose, onCreated }: Cr
                 // Keeps the row's space reserved so the form doesn't jump when a match type is picked.
                 <div>
                   <label className="block text-sm font-semibold text-slate-500 mb-1.5">Over per Match</label>
-                  <input type="text" disabled placeholder="Select a match type first" className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-100 text-sm text-slate-500 cursor-not-allowed" />
+                  <input type="text" value="" disabled readOnly placeholder="Select a match type first" className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-100 text-sm text-slate-500 cursor-not-allowed" />
                 </div>
               ) : formData.matchType === 'TEST' ? (
                 <div>

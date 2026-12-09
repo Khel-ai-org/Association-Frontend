@@ -314,6 +314,10 @@ export default function TeamSquadPage({ tournamentId, teamId }: TeamSquadPagePro
     setError('');
   };
 
+  // A row only counts toward the squad once a player, role and batting hand are all filled in
+  // (bowling type may legitimately stay empty for a player who doesn't bowl).
+  const completedCount = players.filter((p) => p.id && p.name.trim() && p.role && p.battingHand).length;
+
   const batters = players.filter((p) => ['batter', 'wk-batter', 'batting all rounder'].includes(p.role.toLowerCase())).length;
   const bowlers = players.filter((p) => ['bowler', 'bowling all rounder'].includes(p.role.toLowerCase())).length;
 
@@ -505,7 +509,7 @@ export default function TeamSquadPage({ tournamentId, teamId }: TeamSquadPagePro
               options={[{ value: '', label: 'All Bowling Types' }, ...toOptions(BOWLING_TYPES)]}
               onChange={setBowlingFilter}
             />
-            <span className="ml-auto text-sm font-semibold text-[#5D5FEF]">{players.length} players in squad</span>
+            <span className="ml-auto text-sm font-semibold text-[#5D5FEF]">{completedCount} players in squad</span>
           </div>
         </div>
 
@@ -590,9 +594,9 @@ export default function TeamSquadPage({ tournamentId, teamId }: TeamSquadPagePro
         >
           <UserPlus size={18} /> Add Player
         </button>
-        {players.length < SQUAD_SIZE && (
+        {completedCount < SQUAD_SIZE && (
           <p className="mt-2 text-sm text-slate-500 font-medium">
-            Please add at least {SQUAD_SIZE} squad members. currently ({players.length}/{SQUAD_SIZE} added)
+            Please add at least {SQUAD_SIZE} squad members. currently ({completedCount}/{SQUAD_SIZE} added)
           </p>
         )}
       </div>

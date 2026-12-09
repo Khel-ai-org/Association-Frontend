@@ -27,7 +27,7 @@ interface DashboardMatch {
   teamA: string;
   teamB: string;
   scheduledDate: string | null;
-  status: 'Live' | 'Upcoming' | 'Expired';
+  status: 'Live' | 'Upcoming' | 'Expired' | 'Recent';
   tournamentId: string;
   tournamentName: string;
 }
@@ -40,6 +40,9 @@ const SETTLED_STATUSES = new Set([
   'forfeited', 'walkover', 'result', 'closed', 'ended',
 ]);
 const LIVE_STATUSES = new Set(['in_progress', 'live']);
+// Settled matches that actually finished with a result — these feed the "Recent" tab.
+const COMPLETED_STATUSES = new Set(['completed', 'finished', 'result', 'ended']);
+const RECENT_LIMIT = 4;
 const normalizeStatus = (v: unknown) => (typeof v === 'string' ? v.trim().toLowerCase().replace(/[\s-]+/g, '_') : '');
 
 const SCORING_API_BASE = process.env.NEXT_PUBLIC_Backend_URL || "http://localhost:5500/api/v1";
@@ -48,7 +51,7 @@ export default function LiveMatches() {
   const [dashboardMatches, setDashboardMatches] = useState<DashboardMatch[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
-  const [activeTab, setActiveTab] = useState<'Live' | 'Upcoming'>('Live');
+  const [activeTab, setActiveTab] = useState<'Live' | 'Upcoming' | 'Recent'>('Live');
   const [loadError, setLoadError] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
   // Cards sit in a horizontal strip; arrows let the admin reach cards that are off-screen.
@@ -112,7 +115,7 @@ export default function LiveMatches() {
           // is done anyway, so it's dropped here rather than being
           // misclassified as "Expired" just because its date has passed.
           .filter(({ fixture, liveStatus }) => {
-            const keep = !SETTLED_STATUSES.has(liveStatus);
+            const keep = !SETTLED_STATUSES.has(liveStatus) || COMPLETED_STATUSES.has(liveStatus);
             if (!keep) log.debug('dropped (settled)', { fixtureId: fixture.id, status: liveStatus });
             return keep;
           })
@@ -127,7 +130,9 @@ export default function LiveMatches() {
               ? new Date(fixture.scheduled_date) < new Date()
               : tournamentEnded;
             const status: DashboardMatch['status'] =
-              LIVE_STATUSES.has(liveStatus)
+              COMPLETED_STATUSES.has(liveStatus)
+                ? 'Recent'
+                : LIVE_STATUSES.has(liveStatus)
                 ? 'Live'
                 : isOverdue
                 ? 'Expired'
@@ -150,7 +155,7 @@ export default function LiveMatches() {
           // Completed/Finished were.
           .filter((m) => m.status !== 'Expired')
           // An Upcoming match whose teams aren't decided yet (TBD) isn't shown here.
-          .filter((m) => m.status === 'Live' || (m.teamA !== 'TBD' && m.teamB !== 'TBD'))
+          .filter((m) => m.status === 'Live' || m.status === 'Recent' || (m.teamA !== 'TBD' && m.teamB !== 'TBD'))
           .sort((a, b) => {
             if (!a.scheduledDate) return 1;
             if (!b.scheduledDate) return -1;
@@ -174,8 +179,17 @@ export default function LiveMatches() {
     fetchAll();
   }, []);
 
+  // The 4 most recently completed matches (newest first).
+  const recentMatches = useMemo(() => {
+    return dashboardMatches
+      .filter((m) => m.status === 'Recent')
+      .sort((a, b) => (b.scheduledDate ? new Date(b.scheduledDate).getTime() : 0) - (a.scheduledDate ? new Date(a.scheduledDate).getTime() : 0))
+      .slice(0, RECENT_LIMIT);
+  }, [dashboardMatches]);
+
   const filteredMatches = useMemo(() => {
-    return dashboardMatches.filter((m) => {
+    const source = activeTab === 'Recent' ? recentMatches : dashboardMatches;
+    return source.filter((m) => {
       if (m.status !== activeTab) return false;
       const searchTerm = searchQuery.trim().toLowerCase();
       return (
@@ -184,15 +198,14 @@ export default function LiveMatches() {
         m.matchNumber?.toString().includes(searchTerm)
       );
     });
-  }, [dashboardMatches, searchQuery, activeTab]);
+  }, [dashboardMatches, recentMatches, searchQuery, activeTab]);
 
   const liveCount = useMemo(() => dashboardMatches.filter((m) => m.status === 'Live').length, [dashboardMatches]);
   const upcomingCount = useMemo(() => dashboardMatches.filter((m) => m.status === 'Upcoming').length, [dashboardMatches]);
 
+  const recentCount = recentMatches.length;
+
   const uniqueTournamentIds = Array.from(new Set(dashboardMatches.map((m) => m.tournamentId)));
-  const viewAllHref = uniqueTournamentIds.length === 1
-    ? `/admin/tournament/${uniqueTournamentIds[0]}/matches`
-    : `/admin/tournament`;
 
   if (loading) return <div className="p-10 text-center animate-pulse">Loading matches...</div>;
 
@@ -217,16 +230,11 @@ export default function LiveMatches() {
               className="pl-9 pr-4 py-1.5 text-sm border border-slate-200 rounded-lg w-full sm:w-64 transition-all text-slate-500"
             />
           </div>
-          <Link href={viewAllHref}>
-            <button className="text-sm font-semibold text-slate-700 hover:text-black hover:underline cursor-pointer whitespace-nowrap">
-              View all
-            </button>
-          </Link>
         </div>
       </div>
 
       <div className="flex bg-slate-50 rounded-xl border border-slate-100 p-1 w-full sm:w-fit mb-4">
-        {(['Live', 'Upcoming'] as const).map((tab) => (
+        {(['Live', 'Upcoming', 'Recent'] as const).map((tab) => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
@@ -236,7 +244,7 @@ export default function LiveMatches() {
                 : 'text-slate-500 hover:text-slate-700'
             }`}
           >
-            {tab} ({tab === 'Live' ? liveCount : upcomingCount})
+            {tab} ({tab === 'Live' ? liveCount : tab === 'Upcoming' ? upcomingCount : recentCount})
           </button>
         ))}
       </div>
@@ -266,7 +274,7 @@ export default function LiveMatches() {
             const card = (
               <div className="p-3 rounded-[20px] border border-slate-100 relative bg-gray-50/30 cursor-pointer hover:border-blue-200 hover:shadow-md transition-all h-full">
                 <span className={`absolute top-4 left-1/2 -translate-x-1/2 text-white text-[10px] px-2 py-0.5 rounded-md font-bold uppercase tracking-wider ${
-                  isLive ? 'bg-[#D11B1B]' : m.status === 'Expired' ? 'bg-amber-600' : 'bg-green-500'
+                  isLive ? 'bg-[#D11B1B]' : m.status === 'Expired' ? 'bg-amber-600' : m.status === 'Recent' ? 'bg-slate-600' : 'bg-green-500'
                 }`}>
                   {m.status}
                 </span>

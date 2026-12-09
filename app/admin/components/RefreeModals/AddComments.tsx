@@ -10,10 +10,11 @@ interface AddCommentModalProps {
   ballInfo: any;
   matchId: string | number;
   matchData?: any;
+  existingComment?: string | null;
   onConfirm: (comment: string) => void;
 }
 
-export const AddCommentModal: React.FC<AddCommentModalProps> = ({ isOpen, onClose, ballInfo, matchId, onConfirm ,matchData}) => {
+export const AddCommentModal: React.FC<AddCommentModalProps> = ({ isOpen, onClose, ballInfo, matchId, onConfirm ,matchData, existingComment}) => {
   const [commentText, setCommentText] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -104,6 +105,12 @@ const matchDetails = Array.isArray(matchData) ? matchData[0] : matchData;
               {loading ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
             </button>
           </div>
+
+          {existingComment && (
+            <p className="max-h-24 overflow-y-auto whitespace-pre-wrap break-words px-1 text-sm font-semibold text-gray-800">
+              <span className="text-gray-500">Comment : </span>{String(existingComment)}
+            </p>
+          )}
         </div>
 
         <button
@@ -124,6 +131,7 @@ interface MrJudgementModalProps {
   onClose: () => void;
   matchId: string | number;
   ballId: string | number;
+  existingJudgement?: string | null;
   onConfirm: (judgement: string) => void;
 }
 
@@ -132,6 +140,7 @@ export const MrJudgementModal: React.FC<MrJudgementModalProps> = ({
   onClose,
   matchId,
   ballId,
+  existingJudgement,
   onConfirm,
 }) => {
   const [judgement, setJudgement] = useState<"Correct" | "Incorrect">("Correct");
@@ -241,6 +250,12 @@ export const MrJudgementModal: React.FC<MrJudgementModalProps> = ({
             </button>
           </div>
         </div>
+
+        {existingJudgement && (
+          <p className="max-h-24 overflow-y-auto whitespace-pre-wrap break-words mb-6 -mt-2 px-1 text-left text-sm font-semibold text-gray-800">
+            <span className="text-gray-500">Judgement : </span>{String(existingJudgement)}
+          </p>
+        )}
 
         {/* Submit */}
         <button

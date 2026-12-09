@@ -268,7 +268,20 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
       };
     });
 
-    return fixtureRows;
+    // Status order: Live, Upcoming/Scheduled, Finished, Abandoned, Expired (Cancelled and anything else last).
+    // Within a status: earliest date first; no date goes last, ties keep match-number order.
+    const STATUS_ORDER = ['Live', 'Upcoming', 'Finished', 'Abandoned', 'Expired'];
+    const rank = (r: MatchRow) => {
+      const i = STATUS_ORDER.indexOf(r.type);
+      return i === -1 ? STATUS_ORDER.length : i;
+    };
+    const time = (r: MatchRow) => (r.date ? new Date(r.date).getTime() : Infinity);
+    return fixtureRows.sort((x, y) => {
+      if (rank(x) !== rank(y)) return rank(x) - rank(y);
+      const d = time(x) - time(y);
+      if (d !== 0 && !Number.isNaN(d)) return d;
+      return (x.fixture?.match_number ?? 0) - (y.fixture?.match_number ?? 0);
+    });
   }, [fixtures, tournament?.end_date, tournamentCancelled]);
 
   // Search & Filter Logic
@@ -519,7 +532,7 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
                         ) : !row.fixture?.home_team || !row.fixture?.away_team ? (
                           // A team is still TBD (e.g. a playoff slot waiting on results) — can't be scheduled yet.
                           <span className="inline-flex items-center px-3 py-1.5 rounded-lg bg-slate-100 text-slate-500 text-xs font-semibold whitespace-nowrap" title="Teams for this match are not decided yet">
-                            Teams TBD
+                            TBD
                           </span>
                         ) : (
                           <button
