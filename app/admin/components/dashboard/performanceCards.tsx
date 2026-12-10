@@ -20,21 +20,25 @@ export default function PerformanceCards() {
   });
   const [loading, setLoading] = useState(true);
 
-  // 2. Fetch data from the API
+  // 2. Fetch every count from the scoring service's dashboard overview
   useEffect(() => {
     const fetchStats = async () => {
       try {
-        const response = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/analytics/dashboard-stats`, {
-          method: 'GET',
-          credentials: 'include', 
+        const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/dashboard/overview`, {
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
         });
+        const data = res.ok ? await res.json() : {};
+        console.log("Fetched dashboard overview:", data);
 
-        if (response.ok) {
-          const data = await response.json();
-          setCounts(data);
-        }
+        setCounts({
+          activeTournaments: Number(data.active_tournaments) || 0,
+          liveMatches: Number(data.live_matches) || 0,
+          totalMatches: Number(data.total_matches) || 0,
+          videosAnalysed: Number(data.videos_analyzed) || 0,
+        });
       } catch (error) {
-        console.error("Error fetching performance stats:", error);
+        console.error("Error fetching dashboard data:", error);
       } finally {
         setLoading(false);
       }
@@ -42,7 +46,6 @@ export default function PerformanceCards() {
 
     fetchStats();
   }, []);
-
   // 3. Map the dynamic data to your existing UI structure
   const stats = [
     { 
@@ -52,7 +55,7 @@ export default function PerformanceCards() {
       bg: "bg-gray-100" 
     },
     { 
-      label: "Total Match", 
+      label: "Total Complete Match", 
       value: counts.totalMatches.toLocaleString(), 
       icon: <img src="/cricket1.png" alt="Cricket" className="w-5 h-5 object-contain" />, 
       bg: "bg-gray-100" 
@@ -84,7 +87,7 @@ export default function PerformanceCards() {
           stats.map((stat, i) => (
             <div key={i} className="p-4 rounded-2xl border border-gray-100 bg-[#FFFFFF] flex justify-between items-start transition-all hover:shadow-sm">
               <div>
-                <p className="text-sm text-gray-400 font-medium mb-2">{stat.label}</p>
+                <p className="text-sm text-gray-700 font-medium mb-2">{stat.label}</p>
                 <h3 className="text-2xl font-bold text-slate-900">{stat.value}</h3>
               </div>
               <div className={`p-3 rounded-full ${stat.bg}`}>{stat.icon}</div>

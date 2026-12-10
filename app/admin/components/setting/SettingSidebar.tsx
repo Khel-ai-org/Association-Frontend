@@ -1,5 +1,5 @@
 import React from 'react';
-import { User, ShieldCheck, Bell, BarChart3,LucideIcon, MoveRight,} from 'lucide-react';
+import { User, ShieldCheck, Bell, BarChart3,LucideIcon, MoveRight,UserRoundCog} from 'lucide-react';
 interface MenuItem {
   id: string;
   icon: LucideIcon | React.ElementType;
@@ -11,6 +11,9 @@ interface MenuItem {
 interface SettingsSidebarProps {
   activeTab: string;
   setActiveTab: (id: string) => void;
+  // Grounds Settings and Manage Operators are association-level concerns —
+  // only shown to the Admin, not individual staff (operator/referee/...).
+  isAdmin: boolean;
 }
 const Association = ({ size = 20, ...props }: { size?: number; [key: string]: any }) => (
   <svg 
@@ -49,20 +52,25 @@ const menuItems: MenuItem[] = [
   { id: 'Association', icon: Association, title: "Association Settings", sub: "Manage Your Association info." },
   { id: 'Notifications', icon: Bell, title: "Notifications", sub: "Push, in-app, email, SMS" },
   { id: 'Grounds', icon: Ground, title: "Grounds Settings", sub: "Staking boundaries" },
+  {id:'Operators', icon: UserRoundCog, title:"Manage Operators", sub:"Add,Edit and Remove Operators"},
   { id: 'Analytics', icon: BarChart3, title: "Analytics Settings", sub: "Theme and layout" },
   { id: 'Privacy', icon: ShieldCheck, title: "Privacy & data", sub: "Visibility and tracking" },
 ];
 
-export const SettingsSidebar: React.FC<SettingsSidebarProps> = ({ activeTab, setActiveTab }) => {
+export const SettingsSidebar: React.FC<SettingsSidebarProps> = ({ activeTab, setActiveTab, isAdmin }) => {
+  const visibleItems = menuItems.filter(
+    (item) => isAdmin || (item.id !== 'Grounds' && item.id !== 'Operators')
+  );
+
   return (
     <div className="w-full border border-gray-100 bg-white p-6 rounded-2xl flex flex-col">
       <div className="mb-8">
         <h1 className="text-xl font-bold text-gray-900 tracking-tight">Control Center</h1>
         <p className="text-xs text-gray-400 mt-1">Adjust Preferences and Security Options</p>
       </div>
-      
+
       <div className="space-y-2">
-        {menuItems.map((item) => {
+        {visibleItems.map((item) => {
           const isActive = activeTab === item.id;
           const Icon = item.icon;
           

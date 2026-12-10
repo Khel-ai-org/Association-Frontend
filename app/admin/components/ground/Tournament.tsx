@@ -1,168 +1,103 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
+import Image from 'next/image';
+import { Search, ChevronLeft, ChevronRight, Users, CalendarDays } from 'lucide-react';
+import stadiumImage from '../../../../public/stadium.png'; // Ensure this path is correct
+import { tournamentProgress, tournamentStart, tournamentEnd, getTournamentLifecycleStatus, TOURNAMENT_STATUS_BADGE, isTournamentCancelled, CANCELLED_BADGE, formatTournamentDateRange } from '../../utils/tournamentStatus';
+import MatchTypeFilter from '../tournament/MatchTypeFilter';
+import TournamentWinner from '../tournament/TournamentWinner';
 
-//  Interface matching your TypeORM Entity
 interface Tournament {
   id: string;
   name: string;
-  teamCount: number;
-  location: string;
-  startDate: string; 
-  endDate: string;   
-  category?: string;
-  sortWeight?: number; 
+  type?: string | null;
+  location: string | null;
+  match_type?: string;
+  team_count: number;
+  start_date: string;
+  end_date: string;
+  created_at?: string;
+  status?: string;
+  cancellation_reason?: string | null;
 }
 
 interface TournamentListProps {
   groundId: string | null;
-  selectedId: string | null;
-  onSelect: (id: string) => void;
 }
 
-const TournamentCard: React.FC<Tournament & { isActive: boolean; onClick: () => void }> = ({
-  name,
-  teamCount,
-  location,
-  startDate,
-  endDate,
-  isActive,
-  onClick
-}) => {
-  const bodyTextColor = "text-gray-600";
-  
-  // Date Parsing
-  const now = new Date();
-  const start = new Date(startDate);
-  const end = new Date(endDate);
-
-  // Status Logic
-  const isLive = now >= start && now <= end;
-
-  //  Progress Calculation Logic
-  const calculateProgress = () => {
-    if (now < start) return 0;
-    if (now > end) return 100;
-    
-    const totalDuration = end.getTime() - start.getTime();
-    const elapsed = now.getTime() - start.getTime();
-    
-    if (totalDuration <= 0) return 0;
-    return Math.min(Math.round((elapsed / totalDuration) * 100), 100);
-  };
-
-  const progressPercentage = calculateProgress();
-
-  return (
-    <div
-      onClick={onClick}
-      className={`relative w-full p-6 md:p-4 rounded-[1.5rem] transition-all cursor-pointer border ${
-        isActive 
-          ? 'border-blue-200 border-l-[6px] border-l-blue-600 bg-[#F0F7FF] shadow-sm' 
-          : 'border-gray-100 bg-white hover:shadow-md'
-      }`}
-    >
-      <div className="flex items-start justify-between mb-3">
-        <h3 className="text-lg font-semibold text-[#111827] leading-tight">
-          {name}
-        </h3>
-        {isLive ? (
-          <div className="flex items-center gap-2 px-4 py-1.5 rounded-lg bg-[#EF4444] text-white shrink-0">
-            <span className="w-2.5 h-2.5 rounded-full bg-white animate-pulse"></span>
-            <span className="text-xs font-bold uppercase tracking-widest">Live</span>
-          </div>
-        ) : (
-          <div className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-white shrink-0 ${now < start ? 'bg-blue-600' : 'bg-green-600'}`}>
-            <span className="text-xs font-bold uppercase tracking-widest">
-              {now < start ? 'Upcoming' : 'Finished'}
-            </span>
-          </div>
-        )}
-      </div>
-
-      <div className={`${bodyTextColor} text-md mb-4 flex flex-col md:flex-row md:items-center gap-4 md:gap-x-8`}>
-        <div className="flex items-center gap-3">
-          <svg className="w-6 h-6 shrink-0 text-[#808898]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M18 18.72a9.094 9.094 0 003.741-.479 3 3 0 00-4.682-2.72m.94 3.198l.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0112 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 016 18.719m12 0a5.971 5.971 0 00-.941-3.197m0 0A5.995 5.995 0 0012 12.75a5.995 5.995 0 00-5.058 2.772m0 0a3 3 0 00-4.681 2.72 8.986 8.986 0 003.74.477m.94-3.197a5.971 5.971 0 00-.94 3.197M15 6.75a3 3 0 11-6 0 3 3 0 016 0zm6 3a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0zm-13.5 0a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0z" />
-          </svg>
-          <span className="font-medium">{teamCount} Teams</span>
-        </div>
-        <span className={`${bodyTextColor} hidden md:block text-2xl`}>•</span>
-        <div className="flex items-center gap-3">
-          <svg className="w-6 h-6 shrink-0 text-[#808898]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
-            <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
-          </svg>
-          <span className="font-medium">{location || "Venue TBD"}</span>
-        </div>
-      </div>
-
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-[#808898] uppercase tracking-wider">Tournament Progress</span>
-          <span className="text-sm md:text-md font-bold text-green-600">{progressPercentage}%</span>
-        </div>
-        <div className="w-full bg-[#E5E7EB] rounded-full h-[0.5rem]">
-          <div
-            className="bg-green-600 h-[0.5rem] rounded-full transition-all duration-500"
-            style={{ width: `${progressPercentage}%` }}
-          />
-        </div>
-      </div>
-    </div>
-  );
-};
-
-const TournamentList: React.FC<TournamentListProps> = ({ groundId, selectedId, onSelect }) => {
+const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [loading, setLoading] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [matchTypeFilter, setMatchTypeFilter] = useState<string>('All');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [loadError, setLoadError] = useState('');
+
+  const itemsPerPage = 12; // 3 rows * 4 columns
 
   useEffect(() => {
     const fetchTournaments = async () => {
       if (!groundId) return;
-
       setLoading(true);
       try {
-        const response = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/tournaments/ground/${groundId}`, {
+        const response = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/ground/tournaments/${groundId}`, {
           credentials: 'include',
           method: 'GET'
         });
 
-        if (response.ok) {
+        if (!response.ok) {
+          setLoadError(response.status >= 500
+            ? 'Something went wrong on our side while loading tournaments. Please try again in a moment.'
+            : 'We could not load the tournaments for this ground. Please refresh the page.');
+          return;
+        }
+        setLoadError('');
+        {
           const data = await response.json();
           const now = new Date();
 
-          // Apply Sorting Logic: Live (0) -> Upcoming (1) -> Finished (2)
-          const sortedTournaments = (data as Tournament[]).map((t) => {
-            const start = new Date(t.startDate);
-            const end = new Date(t.endDate);
-            
-            let weight = 2; // Finished
-            if (now >= start && now <= end) {
-              weight = 0; // Live
-            } else if (now < start) {
-              weight = 1; // Upcoming
-            }
+          // Sort Logic: Live -> Upcoming -> Completed -> Cancelled
+          const sorted = (data as Tournament[]).sort((a, b) => {
+            const aStart = tournamentStart(a.start_date) ?? new Date(NaN);
+            const aEnd = tournamentEnd(a.end_date) ?? new Date(NaN);
+            const bStart = tournamentStart(b.start_date) ?? new Date(NaN);
+            const bEnd = tournamentEnd(b.end_date) ?? new Date(NaN);
 
-            return { ...t, sortWeight: weight };
-          }).sort((a, b) => {
-            // Sort by status weight first
-            if (a.sortWeight !== b.sortWeight) {
-              return (a.sortWeight ?? 0) - (b.sortWeight ?? 0);
+            const getWeight = (start: Date, end: Date, cancelled: boolean) => {
+              if (cancelled) return 3;                 // Cancelled last
+              if (now >= start && now <= end) return 0; // Live
+              if (now < start) return 1;               // Upcoming
+              return 2;                                // Past
+            };
+
+            const weightA = getWeight(aStart, aEnd, isTournamentCancelled(a.status));
+            const weightB = getWeight(bStart, bEnd, isTournamentCancelled(b.status));
+            if (weightA !== weightB) return weightA - weightB;
+            // Live (weight 0): most recently created first (falls back to the
+            // latest start date if the API doesn't send created_at).
+            if (weightA === 0) {
+              const aCreated = new Date(a.created_at ?? a.start_date).getTime() || 0;
+              const bCreated = new Date(b.created_at ?? b.start_date).getTime() || 0;
+              return bCreated - aCreated;
             }
-            // Secondary sort: earliest start date first
-            return new Date(a.startDate).getTime() - new Date(b.startDate).getTime();
+            // Completed (weight 2): most recently ended first. Live/Upcoming:
+            // unchanged — soonest to start first.
+            if (weightA === 2) {
+              // Most recently ended first; ties broken by most recently created.
+              const byEnd = bEnd.getTime() - aEnd.getTime();
+              if (byEnd !== 0) return byEnd;
+              return (new Date(b.created_at ?? b.start_date).getTime() || 0) - (new Date(a.created_at ?? a.start_date).getTime() || 0);
+            }
+            return aStart.getTime() - bStart.getTime();
           });
 
-          setTournaments(sortedTournaments);
-          
-          // Auto-select first tournament based on the new priority
-          if (sortedTournaments.length > 0 && !selectedId) {
-            onSelect(sortedTournaments[0].id);
-          }
+          setTournaments(sorted);
         }
       } catch (error) {
         console.error("Error fetching tournaments:", error);
+        setLoadError('Could not reach the server. Please check your internet connection and try again.');
       } finally {
         setLoading(false);
       }
@@ -171,47 +106,193 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId, selectedId, o
     fetchTournaments();
   }, [groundId]);
 
+  // Search filter
+  const filtered = useMemo(() => {
+    return tournaments.filter(t =>
+      (matchTypeFilter === 'All' || (String(t.match_type ?? '').toUpperCase() === matchTypeFilter)) &&
+      t.name.toLowerCase().includes(searchQuery.toLowerCase())
+    );
+  }, [tournaments, searchQuery, matchTypeFilter]);
+
+  // Pagination calculation
+  const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
+  const currentItems = filtered.slice(
+    (currentPage - 1) * itemsPerPage,
+    currentPage * itemsPerPage
+  );
+
+  const getProgress = (startStr: string, endStr: string) => tournamentProgress(startStr, endStr);
+
   return (
-    <div className="bg-white border border-gray-200 shadow-xs rounded-xl p-4 font-sans">
-      <div className='text-xl mb-4 font-semibold text-black'>Tournaments</div>
-      
-      <div className="max-h-[580px] w-full xl:w-[450px] overflow-y-auto pr-2 space-y-5 custom-scrollbar">
-        {loading ? (
-          <div className="text-slate-400 p-4 animate-pulse">Loading tournaments...</div>
-        ) : tournaments.length > 0 ? (
-          tournaments.map((tournament) => (
-            <TournamentCard 
-              key={tournament.id} 
-              {...tournament} 
-              isActive={selectedId === tournament.id}
-              onClick={() => onSelect(tournament.id)}
+    <div className="w-full space-y-6">
+      <div className="bg-white border border-gray-200 shadow-xs rounded-[24px] p-6">
+        {/* Header */}
+        <div className="flex flex-col md:flex-row justify-between items-center mb-6 gap-4">
+          <h2 className="text-xl font-bold text-slate-900">Tournaments</h2>
+          <div className="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
+          <MatchTypeFilter
+            value={matchTypeFilter}
+            onChange={(v) => { setMatchTypeFilter(v); setCurrentPage(1); }}
+          />
+          <div className="relative w-full md:w-72">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
+            <input
+              type="text"
+              placeholder="Search tournament..."
+              className="w-full pl-10 pr-4 py-2 bg-gray-50 rounded-lg border border-gray-100 text-sm outline-none focus:ring-1 focus:ring-blue-500 text-gray-500"
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setCurrentPage(1);
+              }}
             />
-          ))
-        ) : (
-          <div className="text-slate-400 p-4 text-center border-2 border-dashed border-gray-100 rounded-xl">
-             No tournaments hosted at this ground yet.
           </div>
-        )}
+          </div>
+        </div>
+
+        {/* Updated Grid (4 Columns) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {loading ? (
+            <div className="col-span-full py-20 text-center text-slate-400 animate-pulse">Loading tournaments...</div>
+          ) : loadError ? (
+            <div className="col-span-full py-20 text-center border-2 border-dashed border-red-100 rounded-[24px] text-red-600 text-sm">
+              {loadError}
+            </div>
+          ) : currentItems.length > 0 ? (
+            currentItems.map((t) => {
+              const lifecycleStatus = getTournamentLifecycleStatus(t.start_date, t.end_date);
+              const isCancelled = isTournamentCancelled(t.status);
+              const isLive = lifecycleStatus === 'LIVE' && !isCancelled;
+              const progress = getProgress(t.start_date, t.end_date);
+
+              return (
+                <Link
+                  key={t.id}
+                  href={`/admin/tournament/${t.id}/teams`}
+                  className="flex flex-col border border-slate-100 transition-all rounded-xl bg-white overflow-hidden group hover:border-blue-400 hover:shadow-md active:scale-[0.98]"
+                >
+                  <div className="relative aspect-[12/5] overflow-hidden">
+                    <Image
+                      src={stadiumImage}
+                      alt="Stadium"
+                      fill
+                      sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
+                      loading="eager"
+                      className="object-cover group-hover:scale-105 transition-transform duration-300"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent p-4 flex flex-col justify-between">
+                      <div className="flex justify-end">
+                        <span className={`text-[10px] font-bold px-2 py-1 rounded-[6px] flex items-center gap-1 ${isCancelled ? CANCELLED_BADGE : TOURNAMENT_STATUS_BADGE[lifecycleStatus]}`}>
+                          {isLive && <span className="w-1.5 h-1.5 bg-white rounded-full animate-pulse"></span>}
+                          {isCancelled ? 'CANCELLED' : lifecycleStatus}
+                        </span>
+                      </div>
+                      <p className="text-xs font-semibold text-white/90 uppercase tracking-wider">{t.match_type || 'T20'}</p>
+                    </div>
+                  </div>
+
+                  <div className="p-4 flex flex-col flex-grow">
+                    <h3 className="text-md font-semibold text-slate-800 leading-tight mb-3 group-hover:text-blue-600 transition-colors line-clamp-1">
+                      {t.name}
+                    </h3>
+
+                    <div>
+                      <div className="flex items-center justify-between text-xs text-slate-700">
+                        <div className="flex items-center gap-1.5">
+                          <UsersIcon />
+                          <span>{t.team_count || 0} Teams</span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-2">
+                        <CalendarDays className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{formatTournamentDateRange(t.start_date, t.end_date)}</span>
+                      </div>
+                      {isCancelled && (
+                        <div className="mt-2 rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-[11px] text-amber-800 truncate">
+                          <span className="font-semibold">Cancelled:</span>{' '}
+                          <span title={t.cancellation_reason || undefined}>{t.cancellation_reason || 'No reason provided.'}</span>
+                        </div>
+                      )}
+                      {/* shown whenever the final has been decided, even if the end date hasn't passed yet */}
+                      {lifecycleStatus !== 'UPCOMING' && <TournamentWinner tournamentId={t.id} isSeries={t.type === 'bilateral_series'} />}
+
+                      <div className="pt-2">
+                        <div className="flex items-center justify-between text-[10px] text-slate-700 mb-1">
+                          <span>TOURNAMENT PROGRESS</span>
+                          <span className="text-emerald-600 font-bold">{progress}% Complete</span>
+                        </div>
+                        <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-emerald-500 rounded-full transition-all duration-700"
+                            style={{ width: `${progress}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </Link>
+              );
+            })
+          ) : (
+            <div className="col-span-full py-20 text-center border-2 border-dashed border-gray-100 rounded-[24px] text-slate-400">
+              {tournaments.length === 0
+                ? 'No tournaments have been scheduled at this ground yet.'
+                : 'No tournaments match your search or filter.'}
+            </div>
+          )}
+        </div>
       </div>
 
-      <style jsx>{`
-        .custom-scrollbar::-webkit-scrollbar {
-          width: 4px;
-        }
-        .custom-scrollbar::-webkit-scrollbar-track {
-          background: #f1f1f1;
-          border-radius: 10px;
-        }
-        .custom-scrollbar::-webkit-scrollbar-thumb {
-          background: #e2e8f0;
-          border-radius: 10px;
-        }
-        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-          background: #cbd5e1;
-        }
-      `}</style>
+      {/* Pagination */}
+      
+        <div className="flex items-center justify-center gap-2">
+          <button
+            disabled={currentPage <= 1}
+            onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+            className="flex items-center gap-1 px-3 py-2 text-sm font-medium text-slate-500 bg-white border border-gray-100 rounded-md disabled:opacity-50"
+          >
+            <ChevronLeft className="w-4 h-4" /> Back
+          </button>
+
+          <div className="flex gap-1">
+            {[...Array(totalPages)].map((_, i) => (
+              <button
+                key={i}
+                onClick={() => setCurrentPage(i + 1)}
+                className={`w-9 h-9 rounded-md text-sm font-semibold transition-all ${
+                  currentPage === i + 1
+                    ? 'bg-[#0F1117] text-white'
+                    : 'text-slate-500 hover:bg-slate-100'
+                }`}
+              >
+                {i + 1}
+              </button>
+            ))}
+          </div>
+
+          <button
+            disabled={currentPage >= totalPages}
+            onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+            className="flex items-center gap-1 px-3 py-2 text-sm font-medium text-slate-500 bg-white border border-gray-100 rounded-md disabled:opacity-50"
+          >
+            Next <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+      
     </div>
   );
 };
+const UsersIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none">
+  <ellipse cx="12" cy="16.5" rx="6" ry="2.5" stroke="#808898" strokeWidth="1.5" strokeLinejoin="round"/>
+   <circle cx="12" cy="8" r="3" stroke="#808898" strokeWidth="1.5" strokeLinejoin="round"/>
+   <path d="M6.44824 13.2617C5.53706 13.756 4.83407 14.3699 4.41992 15.0596C4.17325 15.1255 3.9467 15.2008 3.74316 15.2822C3.34305 15.4423 3.06937 15.6142 2.9082 15.7666C2.74873 15.9175 2.75 15.9965 2.75 16C2.75 16.0035 2.74873 16.0825 2.9082 16.2334C3.06937 16.3858 3.34305 16.5577 3.74316 16.7178C3.8315 16.7531 3.92468 16.7858 4.02148 16.8184C4.10001 17.4499 4.40998 18.0442 4.9043 18.5771C4.26833 18.468 3.68596 18.3105 3.18555 18.1104C2.68105 17.9085 2.22269 17.6492 1.87793 17.3232C1.53149 16.9956 1.25 16.5488 1.25 16C1.25 15.4512 1.53149 15.0044 1.87793 14.6768C2.22269 14.3508 2.68105 14.0915 3.18555 13.8896C4.06942 13.5361 5.20852 13.3131 6.44824 13.2617Z" fill="#808898"/>
+   <path d="M17.5518 13.2617C18.7915 13.3131 19.9306 13.5361 20.8145 13.8896C21.319 14.0915 21.7773 14.3508 22.1221 14.6768C22.4685 15.0044 22.75 15.4512 22.75 16C22.75 16.5488 22.4685 16.9956 22.1221 17.3232C21.7773 17.6492 21.319 17.9085 20.8145 18.1104C20.3138 18.3106 19.7311 18.468 19.0947 18.5771C19.5893 18.0441 19.899 17.45 19.9775 16.8184C20.0747 16.7857 20.1682 16.7532 20.2568 16.7178C20.657 16.5577 20.9306 16.3858 21.0918 16.2334C21.2513 16.0825 21.25 16.0035 21.25 16C21.25 15.9965 21.2513 15.9175 21.0918 15.7666C20.9306 15.6142 20.657 15.4423 20.2568 15.2822C20.053 15.2007 19.8261 15.1255 19.5791 15.0596C19.1649 14.3701 18.4628 13.7559 17.5518 13.2617Z" fill="#808898"/>
+  <path d="M17 6.25C18.5188 6.25 19.75 7.48122 19.75 9C19.75 10.5188 18.5188 11.75 17 11.75C16.5144 11.7499 16.0591 11.6223 15.6631 11.4014C16.0061 11.0321 16.294 10.6114 16.5137 10.1514C16.6632 10.2146 16.8274 10.25 17 10.25C17.6904 10.25 18.25 9.69036 18.25 9C18.25 8.30964 17.6904 7.75 17 7.75C16.998 7.75 16.9961 7.74999 16.9941 7.75C16.9686 7.23137 16.8632 6.73384 16.6914 6.26855C16.7928 6.25722 16.8956 6.25001 17 6.25Z" fill="#808898"/>
+   <path d="M7 6.25C7.10405 6.25 7.20657 6.2573 7.30762 6.26855C7.13591 6.73372 7.03139 7.23152 7.00586 7.75C7.00391 7.74999 7.00195 7.75 7 7.75C6.30964 7.75 5.75 8.30964 5.75 9C5.75 9.69036 6.30964 10.25 7 10.25C7.17225 10.25 7.33604 10.2144 7.48535 10.1514C7.70493 10.6113 7.99302 11.0321 8.33594 11.4014C7.94011 11.622 7.48536 11.75 7 11.75C5.48122 11.75 4.25 10.5188 4.25 9C4.25 7.48122 5.48122 6.25 7 6.25Z" fill="#808898"/>
+ </svg>
+);
+
 
 export default TournamentList;
