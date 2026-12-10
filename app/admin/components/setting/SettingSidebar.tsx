@@ -1,5 +1,5 @@
 import React from 'react';
-import { User, ShieldCheck, Bell, BarChart3,LucideIcon, MoveRight,UserRoundCog} from 'lucide-react';
+import { User, ShieldCheck, Bell, BarChart3,LucideIcon, MoveRight,UserRoundCog, Trash2} from 'lucide-react';
 interface MenuItem {
   id: string;
   icon: LucideIcon | React.ElementType;
@@ -54,6 +54,7 @@ const menuItems: MenuItem[] = [
   { id: 'Grounds', icon: Ground, title: "Grounds Settings", sub: "Staking boundaries" },
   {id:'Operators', icon: UserRoundCog, title:"Manage Operators", sub:"Add,Edit and Remove Operators"},
   { id: 'Analytics', icon: BarChart3, title: "Analytics Settings", sub: "Theme and layout" },
+  { id: 'DeletedPlayers', icon: Trash2, title: "Deleted Players", sub: "View and restore players" },
   { id: 'Privacy', icon: ShieldCheck, title: "Privacy & data", sub: "Visibility and tracking" },
 ];
 

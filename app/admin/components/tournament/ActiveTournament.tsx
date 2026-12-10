@@ -32,6 +32,8 @@ interface Tournament {
 export default function ActiveTournaments() {
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [loading, setLoading] = useState(true);
+  // Completed / total fixtures per tournament id, loaded after the list.
+  const [matchStats, setMatchStats] = useState<Record<string, { done: number; total: number }>>({});
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [editTournamentId, setEditTournamentId] = useState<string | null>(null);
   // Tournaments whose winner is already declared can't be edited any more.
@@ -124,6 +126,30 @@ export default function ActiveTournaments() {
   useEffect(() => {
     fetchTournaments();
   }, [fetchTournaments]);
+
+  useEffect(() => {
+    if (tournaments.length === 0) return;
+    let cancelled = false;
+    const done = new Set(['completed', 'finished', 'result', 'ended']);
+    (async () => {
+      const entries = await Promise.all(
+        tournaments.map(async (t) => {
+          try {
+            const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${t.id}/matches`, { credentials: 'include' });
+            if (!res.ok) return null;
+            const data = await res.json();
+            const fixtures: any[] = Array.isArray(data) ? data : data?.matches || [];
+            const completed = fixtures.filter((f) => done.has(String(f?.match?.status ?? '').trim().toLowerCase())).length;
+            return [t.id, { done: completed, total: fixtures.length }] as const;
+          } catch {
+            return null;
+          }
+        })
+      );
+      if (!cancelled) setMatchStats(Object.fromEntries(entries.filter((e): e is NonNullable<typeof e> => !!e)));
+    })();
+    return () => { cancelled = true; };
+  }, [tournaments]);
 
   // Filter Logic
   const filteredTournaments = useMemo(() => {
@@ -280,7 +306,12 @@ export default function ActiveTournaments() {
             const lifecycleStatus = getTournamentLifecycleStatus(t.start_date, t.end_date);
             const isCancelled = isTournamentCancelled(t.status);
             const isLive = lifecycleStatus === 'LIVE' && !isCancelled;
-            const progress = getProgress(t.start_date, t.end_date);
+            const stats = matchStats[t.id];
+            const dateProgress = getProgress(t.start_date, t.end_date);
+            // Weighted blend: completed matches count 70%, elapsed dates 30%; date only until fixtures exist.
+            const progress = stats && stats.total > 0
+              ? Math.round((stats.done / stats.total) * 100 * 0.7 + dateProgress * 0.3)
+              : dateProgress;
 
             return (
               <Link
@@ -363,6 +394,11 @@ export default function ActiveTournaments() {
                         <UsersIcon />
                         <span>{t.team_count || 0} Teams</span>
                       </div>
+                      {stats && stats.total > 0 && (
+                        <span className="font-semibold text-slate-700" title="Completed matches / total matches">
+                          {stats.done}/{stats.total} Matches
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-2">

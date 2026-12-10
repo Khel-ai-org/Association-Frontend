@@ -10,6 +10,7 @@ import { GroundPage } from './Ground';
 import { AnalyticsPage } from './Analytics';
 import { PrivacyDataPage } from './Privacy';
 import { Operators } from './Operators';
+import { DeletedPlayersPage } from './DeletedPlayers';
 
 // Tabs only an Admin should see — grounds and operator management belong to
 // the association itself, not to individual staff (operator/referee/...).
@@ -64,6 +65,8 @@ export const Setting = () => {
                       return <Operators/>;
                     case 'Analytics':
                         return <AnalyticsPage/>;
+                        case 'DeletedPlayers':
+                            return <DeletedPlayersPage/>;
                         case 'Privacy':
                             return <PrivacyDataPage/>;
       default:
