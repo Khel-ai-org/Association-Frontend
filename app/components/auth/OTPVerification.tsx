@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import StatusModal from "./StatusModal";
+import { shareTokenWithDesktopApp } from "@/lib/desktopAuth";
 
 interface OTPProps {
   email: string;
@@ -49,13 +50,21 @@ export default function OTPVerification({ email, onSuccess, onBack }: OTPProps) 
     // Auto-focus next
     if (value && index < 5) inputRefs.current[index + 1]?.focus();
   };
+
+  const handleKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
+    // Backspace on an already-empty box moves focus back instead of doing
+    // nothing — matches the forward auto-focus behavior on entry.
+    if (e.key === "Backspace" && !otp[index] && index > 0) {
+      inputRefs.current[index - 1]?.focus();
+    }
+  };
 const handleVerify = async () => {
     const code = otp.join("");
     try {
       setLoading(true);
-      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/auth/verify-otp`, {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/auth/verify-otp`, { credentials: 'include',
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json",},
         body: JSON.stringify({ email, otp: code }),
       });
 
@@ -64,6 +73,7 @@ const handleVerify = async () => {
       if (!res.ok) throw new Error(data.message || "Invalid OTP");
       
       setAuthData(data); // 2. Save the success data (token + user)
+      shareTokenWithDesktopApp(data.token);
       setModal({ isOpen: true, type: "success", title: "Verified", message: "Your OTP Has Been Verified" });
     } catch (err: any) {
       setModal({ isOpen: true, type: "error", title: "Wrong OTP", message: err.message });
@@ -76,9 +86,9 @@ const handleVerify = async () => {
   const handleResend = async () => {
     try {
       setLoading(true);
-      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/auth/resend-otp`, {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/auth/resend-otp`, { credentials: 'include',
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json",},
         body: JSON.stringify({ email }),
       });
 
@@ -137,6 +147,7 @@ const handleVerify = async () => {
             maxLength={1}
             value={digit}
             onChange={(e) => handleChange(index, e.target.value)}
+            onKeyDown={(e) => handleKeyDown(index, e)}
             ref={(el) => { inputRefs.current[index] = el; }}
             className="w-14 h-16 text-black text-center text-2xl font-semibold border border-gray-300 rounded-lg focus:border-black focus:outline-none"
           />

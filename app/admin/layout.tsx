@@ -3,6 +3,11 @@ import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation"; 
 import Navbar from "../admin/components/layout/topnavbar";
 import { Loader2 } from "lucide-react";
+import { installBackendFetch } from "@/lib/backendFetch";
+import { goToTakneek, isTakneekRole } from "@/lib/takneek";
+
+// Must run at import time: child pages call the API on mount, before any effect here.
+installBackendFetch();
 
 export default function AdminDashboardLayout({
   children,
@@ -36,7 +41,11 @@ export default function AdminDashboardLayout({
                 ? !!userData.isApprovedByAssociation
                 : false;
 
-            if (approved) {
+            if (approved && isTakneekRole(userData.role)) {
+              // Coaches and players use the Takneek dashboard, not /admin.
+              await goToTakneek();
+              return;
+            } else if (approved) {
               setIsAuthorized(true);
             } else {
               router.push("/login");

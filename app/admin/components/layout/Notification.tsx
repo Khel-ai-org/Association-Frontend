@@ -169,20 +169,31 @@ interface NotificationItem {
   id: string;
   message: string;
   createdAt: string; 
+  isRead?: boolean;
+  read?: boolean;
 }
 
 interface NotificationProps {
   notifications: NotificationItem[];
   onClose: () => void;
+  unreadCount?: number;
+  onMarkAllRead?: () => void;
+  // Approval notifications only ever get created for whoever can approve
+  // (an Association Admin or the Business Admin) — nobody else ever
+  // receives one, so the tab itself is only shown to them.
+  canReceiveApprovals?: boolean;
 }
 
-const Notifications: React.FC<NotificationProps> = ({ notifications, onClose }) => {
+const Notifications: React.FC<NotificationProps> = ({ notifications, onClose, unreadCount = 0, onMarkAllRead, canReceiveApprovals }) => {
   const [filter, setFilter] = useState('All');
-  const categories = ['All', 'Matches', 'Grounds', 'Tournament'];
+  const categories = canReceiveApprovals
+    ? ['All', 'Matches', 'Grounds', 'Tournament', 'Approvals']
+    : ['All', 'Matches', 'Grounds', 'Tournament'];
 
   // Logic to classify messages into tabs
   const getCategory = (msg: string) => {
     const m = msg.toLowerCase();
+    if (m.includes('approval')) return 'Approvals';
     if (m.includes('ground')) return 'Grounds';
     if (m.includes('tournament')) return 'Tournament';
     if (m.includes('match') || m.includes('rain') || m.includes('score')) return 'Matches';
@@ -202,7 +213,18 @@ const Notifications: React.FC<NotificationProps> = ({ notifications, onClose }) 
     <div className="w-full max-w-[400px] bg-white rounded-[32px] shadow-2xl border border-gray-100 flex flex-col overflow-hidden p-2">
       <div className="px-4 pt-6 pb-4 flex justify-between items-center border-b border-gray-100 mb-5">
         <h2 className="text-[26px] font-semibold text-[#0D0D12]">Notifications</h2>
-        <button onClick={onClose} className="p-2 rounded-full text-gray-500 hover:bg-gray-50"><X size={20} /></button>
+        <div className="flex items-center gap-2">
+          {onMarkAllRead && (
+            <button
+              onClick={onMarkAllRead}
+              disabled={unreadCount === 0}
+              className="text-sm font-semibold text-red-500 hover:underline disabled:text-red-300 disabled:no-underline disabled:cursor-default cursor-pointer"
+            >
+              {unreadCount === 0 ? '✓ Read' : 'Mark as read'}
+            </button>
+          )}
+          <button onClick={onClose} className="p-2 rounded-full text-gray-500 hover:bg-gray-50"><X size={20} /></button>
+        </div>
       </div>
 
       <div className="px-4 mb-6">
@@ -217,12 +239,18 @@ const Notifications: React.FC<NotificationProps> = ({ notifications, onClose }) 
       </div>
 
       <div className="px-4 pb-6 space-y-4 max-h-[520px] overflow-y-auto">
-        {filteredData.map((item) => (
-          <div key={item.id} className="p-4 rounded-lg border border-gray-100 hover:bg-gray-50 transition-all cursor-pointer">
-            <p className="text-[14px] text-gray-700 leading-relaxed font-medium">{item.message}</p>
-            <span className="text-[12px] text-gray-400 block mt-2">{formatTime(item.createdAt)}</span>
-          </div>
-        ))}
+        {filteredData.map((item) => {
+          const unread = item.isRead === false || item.read === false;
+          return (
+            <div key={item.id} className={`p-4 rounded-lg border hover:bg-gray-50 transition-all cursor-pointer ${unread ? 'border-blue-100 bg-blue-50/40' : 'border-gray-100'}`}>
+              <div className="flex items-start gap-2">
+                {unread && <span className="mt-1.5 w-2 h-2 rounded-full bg-blue-500 shrink-0" aria-label="Unread" />}
+                <p className="text-[14px] text-gray-700 leading-relaxed font-medium">{item.message}</p>
+              </div>
+              <span className="text-[12px] text-gray-400 block mt-2">{formatTime(item.createdAt)}</span>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

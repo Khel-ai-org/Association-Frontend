@@ -1,35 +1,58 @@
  "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { CalendarDays } from "lucide-react";
+import { tournamentProgress, getTournamentLifecycleStatus, TOURNAMENT_STATUS_BADGE, formatTournamentDateRange } from "../../utils/tournamentStatus";
 
 interface Tournament {
   id: string;
   name: string;
-  startDate: string;
-  endDate: string;
+  start_date: string;
+  end_date: string;
 }
 
 export default function TournamentDetails() {
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [loading, setLoading] = useState(true);
+  const router = useRouter();
+
+  // Opens the tournament's matches page if it has any fixtures, otherwise its teams page.
+  const openTournament = async (id: string) => {
+    let hasMatches = false;
+    try {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${id}/matches`, {
+        method: 'GET',
+        credentials: 'include',
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const fixtures = Array.isArray(data) ? data : data?.matches || [];
+        hasMatches = fixtures.length > 0;
+      }
+    } catch (error) {
+      console.error("Failed to check tournament matches:", error);
+    }
+    router.push(`/admin/tournament/${id}/${hasMatches ? 'matches' : 'teams'}`);
+  };
 
   useEffect(() => {
   const fetchTournaments = async () => {
     try {
       
       const response = await fetch(
-        `${process.env.NEXT_PUBLIC_Backend_URL}/tournaments/operator-tournaments`,
+        `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments?per_page=100`,
         {
           method: 'GET',
-          credentials: "include", 
+          credentials: "include",
         }
       );
 
       if (response.ok) {
-        const data = await response.json();
-        setTournaments(data);
+        const json = await response.json();
+        setTournaments(json.data);
       } else if (response.status === 403) {
-        console.error("Access Denied: You must be logged in as an Association.");
+        console.error("Access Denied: your account is not yet approved.");
       }
     } catch (error) {
       console.error("Failed to fetch operator tournament details:", error);
@@ -41,18 +64,7 @@ export default function TournamentDetails() {
   fetchTournaments();
 }, []);
 
-  const calculateProgress = (start: string, end: string) => {
-    const startDate = new Date(start).getTime();
-    const endDate = new Date(end).getTime();
-    const today = new Date().getTime();
-
-    if (today < startDate) return 0;
-    if (today > endDate) return 100;
-
-    const totalDuration = endDate - startDate;
-    const elapsed = today - startDate;
-    return Math.round((elapsed / totalDuration) * 100);
-  };
+  const calculateProgress = (start: string, end: string) => tournamentProgress(start, end);
 
   const styleConfig = [
     { color: "bg-[#AAB5FF]", bg: "bg-indigo-100" },
@@ -75,17 +87,33 @@ export default function TournamentDetails() {
       <div className="space-y-4 overflow-y-auto h-[250px] pr-2 no-scrollbar snap-y snap-mandatory scroll-smooth">
         {tournaments.length > 0 ? (
           tournaments.map((t, index) => {
-            const progress = calculateProgress(t.startDate, t.endDate);
+            const progress = calculateProgress(t.start_date, t.end_date);
             const styles = styleConfig[index % styleConfig.length];
+            const lifecycleStatus = getTournamentLifecycleStatus(t.start_date, t.end_date);
 
             return (
-              <div key={t.id} className="snap-start pb-2">
-                <div className="flex justify-between items-center mb-2">
+              <div
+                key={t.id}
+                role="link"
+                tabIndex={0}
+                onClick={() => openTournament(t.id)}
+                onKeyDown={(e) => { if (e.key === 'Enter') openTournament(t.id); }}
+                className="snap-start pb-2 cursor-pointer rounded-lg hover:bg-slate-50 transition-colors"
+              >
+                <div className="flex justify-between items-center mb-1.5">
                   <p className="text-md font-medium text-slate-800 truncate pr-2">
                     {t.name}
                   </p>
                   <p className="text-md font-bold text-black">{progress}%</p>
-                  
+                </div>
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className="flex items-center gap-1 text-[10px] text-slate-500">
+                    <CalendarDays className="w-3 h-3 shrink-0" />
+                    {formatTournamentDateRange(t.start_date, t.end_date)}
+                  </span>
+                  <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0 ${TOURNAMENT_STATUS_BADGE[lifecycleStatus]}`}>
+                    {lifecycleStatus}
+                  </span>
                 </div>
                 <div className="flex gap-1">
                   {Array.from({ length: 20 }).map((_, i) => (

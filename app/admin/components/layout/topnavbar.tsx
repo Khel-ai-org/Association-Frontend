@@ -6,13 +6,33 @@ import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import Notifications from './Notification';
 import { io, Socket } from 'socket.io-client';
+import { shareTokenWithDesktopApp } from "@/lib/desktopAuth";
+import { isNgrokBackend } from "@/lib/backendFetch";
 
 // Define User Interface based on your backend
 interface UserData {
   name: string;
   email: string;
   profileImage?: string;
+  // Only set once profile setup picked a role (admin/operator/referee/
+  // umpire/scorer/video_analyst) — a Business Admin account has neither.
+  role?: string;
+  userType?: string;
 }
+
+// "video_analyst" -> "Video Analyst". Business Admin has no `role` at all —
+// falls back to `userType` for that case.
+const formatUserRole = (user: UserData | null): string => {
+  if (!user) return '';
+  if (user.role) {
+    return user.role
+      .split('_')
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ');
+  }
+  if (user.userType === 'business_admin') return 'Business Admin';
+  return '';
+};
 
 const Navbar: React.FC = () => {
   const [user, setUser] = useState<UserData | null>(null);
@@ -71,7 +91,11 @@ const socketRef = useRef<Socket | null>(null);
   fetchNotifications();
 
   
-  socketRef.current = io(process.env.NEXT_PUBLIC_Backend_URL || "http://localhost:5701");
+  socketRef.current = io(process.env.NEXT_PUBLIC_Backend_URL || "http://localhost:5701", {
+    withCredentials: true,
+    // Dev-only: ngrok tunnels need this to skip their warning page; real backends never get it.
+    ...(isNgrokBackend ? { extraHeaders: { "ngrok-skip-browser-warning": "true" } } : {}),
+  });
   
   socketRef.current.emit("join", (user as any).id);
 
@@ -87,11 +111,17 @@ const socketRef = useRef<Socket | null>(null);
 
 // Function to handle reading
 const handleMarkAllRead = async () => {
-  await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/notifications/mark-all-read`, {
-    method: 'PUT',
-    credentials: 'include'
-  });
-  setUnreadCount(0);
+  try {
+    const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/notifications/mark-all-read`, {
+      method: 'PUT',
+      credentials: 'include'
+    });
+    if (!res.ok) return;
+    setUnreadCount(0);
+    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true, read: true })));
+  } catch (err) {
+    console.error("Failed to mark notifications as read", err);
+  }
 };
   // Close dropdown or search modal on outside click
   useEffect(() => {
@@ -122,6 +152,7 @@ const handleMarkAllRead = async () => {
     if (response.ok) {
       //  Clear any local storage if you used it
       localStorage.removeItem('token'); 
+      shareTokenWithDesktopApp(""); // also clear the desktop app's copy
       
 
       //  Redirect to login page
@@ -134,9 +165,16 @@ const handleMarkAllRead = async () => {
   }
 };
 
-  const navLinks = [
+  // A match's detail page lives under /admin/ground/matchdetail but belongs to Tournaments, not Grounds.
+  const isLinkActive = (link: { path: string; extraActivePaths?: string[] }) => {
+    if (link.path === "/admin/dashboard") return pathname === link.path;
+    if (link.path === "/admin/ground" && pathname.startsWith("/admin/ground/matchdetail")) return false;
+    return [link.path, ...(link.extraActivePaths ?? [])].some((p) => pathname.startsWith(p));
+  };
+
+  const navLinks: { name: string; path: string; extraActivePaths?: string[] }[] = [
     { name: "Home", path: "/admin/dashboard" },
-    { name: "Tournament", path: "/admin/tournament" },
+    { name: "Tournaments", path: "/admin/tournament", extraActivePaths: ["/admin/appealAnalysis", "/admin/ground/matchdetail"] },
     { name: "Grounds", path: "/admin/ground" },
     {name:"Players", path:"/admin/players"},
 
@@ -168,9 +206,7 @@ const handleMarkAllRead = async () => {
           <div className="hidden lg:flex items-center gap-8 h-full">
   {navLinks.map((link) => {
     
-    const isActive = link.path === "/admin/dashboard" 
-      ? pathname === link.path 
-      : pathname.startsWith(link.path);
+    const isActive = isLinkActive(link);
 
     return (
       <Link key={link.name} href={link.path} className="relative h-full flex items-center group">
@@ -204,7 +240,6 @@ const handleMarkAllRead = async () => {
     className='p-2 border border-gray-200 rounded-xl hover:bg-gray-50 transition-colors relative shadow-xs' 
     onClick={() => {
       setIsNotificationsOpen(!isNotificationsOpen);
-      if (!isNotificationsOpen && unreadCount > 0) handleMarkAllRead();
     }}
   >
     <Bell size={18} className="text-gray-600"/>
@@ -218,9 +253,12 @@ const handleMarkAllRead = async () => {
   {isNotificationsOpen && (
     <div className="absolute right-0 mt-3 w-[400px] bg-white rounded-[32px] shadow-2xl border border-gray-100 overflow-hidden z-[60] animate-in fade-in slide-in-from-top-2 duration-200">
       {/* Pass the data directly */}
-      <Notifications 
-        notifications={notifications} 
-        onClose={() => setIsNotificationsOpen(false)} 
+      <Notifications
+        notifications={notifications}
+        onClose={() => setIsNotificationsOpen(false)}
+        unreadCount={unreadCount}
+        onMarkAllRead={handleMarkAllRead}
+        canReceiveApprovals={user?.role === 'admin' || user?.userType === 'business_admin'}
       />
     </div>
   )}
@@ -238,7 +276,14 @@ const handleMarkAllRead = async () => {
                   )}
                 </div>
                 <div className="hidden sm:block text-left">
-                    <p className="text-sm font-bold text-[#0D0D12] leading-tight">{user?.name || 'Loading...'}</p>
+                    <div className="flex items-center gap-1.5">
+                      <p className="text-sm font-bold text-[#0D0D12] leading-tight">{user?.name || 'Loading...'}</p>
+                      {formatUserRole(user) && (
+                        <span className="text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 shrink-0">
+                          {formatUserRole(user)}
+                        </span>
+                      )}
+                    </div>
                     <p className="text-[11px] text-gray-700 truncate max-w-[120px]">{user?.email || 'Please wait'}</p>
                 </div>
                 <ChevronDown size={16} className={`text-gray-400 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
@@ -285,9 +330,7 @@ const handleMarkAllRead = async () => {
             <div className="flex flex-col gap-2">
               {/* Inside Mobile Navigation Links */}
 {navLinks.map((link) => {
-  const isActive = link.path === "/admin/dashboard" 
-    ? pathname === link.path 
-    : pathname.startsWith(link.path);
+  const isActive = isLinkActive(link);
 
   return (
     <Link 
@@ -311,7 +354,14 @@ const handleMarkAllRead = async () => {
               <div className="flex items-center gap-3 mb-6">
                 <img src={profilePic} className="w-10 h-10 rounded-full border bg-gray-50" alt="User" />
                 <div>
-                  <p className="text-sm font-bold text-black">{user?.name || 'Loading...'}</p>
+                  <div className="flex items-center gap-1.5">
+                    <p className="text-sm font-bold text-black">{user?.name || 'Loading...'}</p>
+                    {formatUserRole(user) && (
+                      <span className="text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 shrink-0">
+                        {formatUserRole(user)}
+                      </span>
+                    )}
+                  </div>
                   <p className="text-[11px] text-gray-400">{user?.email || 'Loading...'}</p>
                 </div>
               </div>

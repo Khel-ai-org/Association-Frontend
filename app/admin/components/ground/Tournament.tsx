@@ -3,17 +3,24 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Search, ChevronLeft, ChevronRight, Users, MapPin } from 'lucide-react';
+import { Search, ChevronLeft, ChevronRight, Users, CalendarDays } from 'lucide-react';
 import stadiumImage from '../../../../public/stadium.png'; // Ensure this path is correct
+import { tournamentProgress, tournamentStart, tournamentEnd, getTournamentLifecycleStatus, TOURNAMENT_STATUS_BADGE, isTournamentCancelled, CANCELLED_BADGE, formatTournamentDateRange } from '../../utils/tournamentStatus';
+import MatchTypeFilter from '../tournament/MatchTypeFilter';
+import TournamentWinner from '../tournament/TournamentWinner';
 
 interface Tournament {
   id: string;
   name: string;
-  teamCount: number;
-  location: string;
-  startDate: string;
-  endDate: string;
-  category?: string;
+  type?: string | null;
+  location: string | null;
+  match_type?: string;
+  team_count: number;
+  start_date: string;
+  end_date: string;
+  created_at?: string;
+  status?: string;
+  cancellation_reason?: string | null;
 }
 
 interface TournamentListProps {
@@ -24,7 +31,9 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [matchTypeFilter, setMatchTypeFilter] = useState<string>('All');
   const [currentPage, setCurrentPage] = useState(1);
+  const [loadError, setLoadError] = useState('');
 
   const itemsPerPage = 12; // 3 rows * 4 columns
 
@@ -33,36 +42,62 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
       if (!groundId) return;
       setLoading(true);
       try {
-        const response = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/tournaments/ground/${groundId}`, {
+        const response = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/ground/tournaments/${groundId}`, {
           credentials: 'include',
           method: 'GET'
         });
 
-        if (response.ok) {
+        if (!response.ok) {
+          setLoadError(response.status >= 500
+            ? 'Something went wrong on our side while loading tournaments. Please try again in a moment.'
+            : 'We could not load the tournaments for this ground. Please refresh the page.');
+          return;
+        }
+        setLoadError('');
+        {
           const data = await response.json();
           const now = new Date();
 
-          // Sort Logic: Live -> Upcoming -> Completed
+          // Sort Logic: Live -> Upcoming -> Completed -> Cancelled
           const sorted = (data as Tournament[]).sort((a, b) => {
-            const aStart = new Date(a.startDate);
-            const aEnd = new Date(a.endDate);
-            const bStart = new Date(b.startDate);
-            const bEnd = new Date(b.endDate);
+            const aStart = tournamentStart(a.start_date) ?? new Date(NaN);
+            const aEnd = tournamentEnd(a.end_date) ?? new Date(NaN);
+            const bStart = tournamentStart(b.start_date) ?? new Date(NaN);
+            const bEnd = tournamentEnd(b.end_date) ?? new Date(NaN);
 
-            const getWeight = (start: Date, end: Date) => {
+            const getWeight = (start: Date, end: Date, cancelled: boolean) => {
+              if (cancelled) return 3;                 // Cancelled last
               if (now >= start && now <= end) return 0; // Live
               if (now < start) return 1;               // Upcoming
               return 2;                                // Past
             };
 
-            return getWeight(aStart, aEnd) - getWeight(bStart, bEnd) || 
-                   aStart.getTime() - bStart.getTime();
+            const weightA = getWeight(aStart, aEnd, isTournamentCancelled(a.status));
+            const weightB = getWeight(bStart, bEnd, isTournamentCancelled(b.status));
+            if (weightA !== weightB) return weightA - weightB;
+            // Live (weight 0): most recently created first (falls back to the
+            // latest start date if the API doesn't send created_at).
+            if (weightA === 0) {
+              const aCreated = new Date(a.created_at ?? a.start_date).getTime() || 0;
+              const bCreated = new Date(b.created_at ?? b.start_date).getTime() || 0;
+              return bCreated - aCreated;
+            }
+            // Completed (weight 2): most recently ended first. Live/Upcoming:
+            // unchanged — soonest to start first.
+            if (weightA === 2) {
+              // Most recently ended first; ties broken by most recently created.
+              const byEnd = bEnd.getTime() - aEnd.getTime();
+              if (byEnd !== 0) return byEnd;
+              return (new Date(b.created_at ?? b.start_date).getTime() || 0) - (new Date(a.created_at ?? a.start_date).getTime() || 0);
+            }
+            return aStart.getTime() - bStart.getTime();
           });
 
           setTournaments(sorted);
         }
       } catch (error) {
         console.error("Error fetching tournaments:", error);
+        setLoadError('Could not reach the server. Please check your internet connection and try again.');
       } finally {
         setLoading(false);
       }
@@ -74,28 +109,19 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
   // Search filter
   const filtered = useMemo(() => {
     return tournaments.filter(t =>
-      t.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      t.location.toLowerCase().includes(searchQuery.toLowerCase())
+      (matchTypeFilter === 'All' || (String(t.match_type ?? '').toUpperCase() === matchTypeFilter)) &&
+      t.name.toLowerCase().includes(searchQuery.toLowerCase())
     );
-  }, [tournaments, searchQuery]);
+  }, [tournaments, searchQuery, matchTypeFilter]);
 
   // Pagination calculation
-  const totalPages = Math.ceil(filtered.length / itemsPerPage);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
   const currentItems = filtered.slice(
     (currentPage - 1) * itemsPerPage,
     currentPage * itemsPerPage
   );
 
-  const getProgress = (startStr: string, endStr: string) => {
-    const now = new Date().getTime();
-    const start = new Date(startStr).getTime();
-    const end = new Date(endStr).getTime();
-    if (now < start) return 0;
-    if (now > end) return 100;
-    const total = end - start;
-    const elapsed = now - start;
-    return Math.round((elapsed / total) * 100);
-  };
+  const getProgress = (startStr: string, endStr: string) => tournamentProgress(startStr, endStr);
 
   return (
     <div className="w-full space-y-6">
@@ -103,6 +129,11 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
         {/* Header */}
         <div className="flex flex-col md:flex-row justify-between items-center mb-6 gap-4">
           <h2 className="text-xl font-bold text-slate-900">Tournaments</h2>
+          <div className="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
+          <MatchTypeFilter
+            value={matchTypeFilter}
+            onChange={(v) => { setMatchTypeFilter(v); setCurrentPage(1); }}
+          />
           <div className="relative w-full md:w-72">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
             <input
@@ -116,25 +147,28 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
               }}
             />
           </div>
+          </div>
         </div>
 
         {/* Updated Grid (4 Columns) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {loading ? (
             <div className="col-span-full py-20 text-center text-slate-400 animate-pulse">Loading tournaments...</div>
+          ) : loadError ? (
+            <div className="col-span-full py-20 text-center border-2 border-dashed border-red-100 rounded-[24px] text-red-600 text-sm">
+              {loadError}
+            </div>
           ) : currentItems.length > 0 ? (
             currentItems.map((t) => {
-              const now = new Date();
-              const start = new Date(t.startDate);
-              const end = new Date(t.endDate);
-              const isLive = now >= start && now <= end;
-              const isPast = now > end;
-              const progress = getProgress(t.startDate, t.endDate);
+              const lifecycleStatus = getTournamentLifecycleStatus(t.start_date, t.end_date);
+              const isCancelled = isTournamentCancelled(t.status);
+              const isLive = lifecycleStatus === 'LIVE' && !isCancelled;
+              const progress = getProgress(t.start_date, t.end_date);
 
               return (
                 <Link
                   key={t.id}
-                  href={`/admin/ground/${groundId}/tournaments/${t.id}`}
+                  href={`/admin/tournament/${t.id}/teams`}
                   className="flex flex-col border border-slate-100 transition-all rounded-xl bg-white overflow-hidden group hover:border-blue-400 hover:shadow-md active:scale-[0.98]"
                 >
                   <div className="relative aspect-[12/5] overflow-hidden">
@@ -142,18 +176,18 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
                       src={stadiumImage}
                       alt="Stadium"
                       fill
+                      sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
+                      loading="eager"
                       className="object-cover group-hover:scale-105 transition-transform duration-300"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent p-4 flex flex-col justify-between">
                       <div className="flex justify-end">
-                        <span className={`text-[10px] font-bold px-2 py-1 rounded-[6px] flex items-center gap-1 ${
-                          isLive ? 'bg-red-500 text-white' : 'bg-emerald-600 text-white'
-                        }`}>
+                        <span className={`text-[10px] font-bold px-2 py-1 rounded-[6px] flex items-center gap-1 ${isCancelled ? CANCELLED_BADGE : TOURNAMENT_STATUS_BADGE[lifecycleStatus]}`}>
                           {isLive && <span className="w-1.5 h-1.5 bg-white rounded-full animate-pulse"></span>}
-                          {isLive ? 'LIVE' : (isPast ? 'COMPLETED' : 'UPCOMING')}
+                          {isCancelled ? 'CANCELLED' : lifecycleStatus}
                         </span>
                       </div>
-                      <p className="text-xs font-semibold text-white/90 uppercase tracking-wider">{t.category || 'T20'}</p>
+                      <p className="text-xs font-semibold text-white/90 uppercase tracking-wider">{t.match_type || 'T20'}</p>
                     </div>
                   </div>
 
@@ -166,13 +200,22 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
                       <div className="flex items-center justify-between text-xs text-slate-700">
                         <div className="flex items-center gap-1.5">
                           <UsersIcon />
-                          <span>{t.teamCount || 0} Teams</span>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <LocationIcon  />
-                          <span className="truncate max-w-[80px]">{t.location || "N/A"}</span>
+                          <span>{t.team_count || 0} Teams</span>
                         </div>
                       </div>
+
+                      <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-2">
+                        <CalendarDays className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{formatTournamentDateRange(t.start_date, t.end_date)}</span>
+                      </div>
+                      {isCancelled && (
+                        <div className="mt-2 rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-[11px] text-amber-800 truncate">
+                          <span className="font-semibold">Cancelled:</span>{' '}
+                          <span title={t.cancellation_reason || undefined}>{t.cancellation_reason || 'No reason provided.'}</span>
+                        </div>
+                      )}
+                      {/* shown whenever the final has been decided, even if the end date hasn't passed yet */}
+                      {lifecycleStatus !== 'UPCOMING' && <TournamentWinner tournamentId={t.id} isSeries={t.type === 'bilateral_series'} />}
 
                       <div className="pt-2">
                         <div className="flex items-center justify-between text-[10px] text-slate-700 mb-1">
@@ -193,7 +236,9 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
             })
           ) : (
             <div className="col-span-full py-20 text-center border-2 border-dashed border-gray-100 rounded-[24px] text-slate-400">
-              No tournaments found.
+              {tournaments.length === 0
+                ? 'No tournaments have been scheduled at this ground yet.'
+                : 'No tournaments match your search or filter.'}
             </div>
           )}
         </div>
@@ -203,7 +248,7 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
       
         <div className="flex items-center justify-center gap-2">
           <button
-            disabled={currentPage === 1}
+            disabled={currentPage <= 1}
             onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
             className="flex items-center gap-1 px-3 py-2 text-sm font-medium text-slate-500 bg-white border border-gray-100 rounded-md disabled:opacity-50"
           >
@@ -227,7 +272,7 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
           </div>
 
           <button
-            disabled={currentPage === totalPages}
+            disabled={currentPage >= totalPages}
             onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
             className="flex items-center gap-1 px-3 py-2 text-sm font-medium text-slate-500 bg-white border border-gray-100 rounded-md disabled:opacity-50"
           >
@@ -249,12 +294,5 @@ const UsersIcon = () => (
  </svg>
 );
 
-const LocationIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none">
-   <path d="M11.667 7.50023C11.667 8.42071 10.9208 9.1669 10.0003 9.1669C9.07985 9.1669 8.33366 8.42071 8.33366 7.50023C8.33366 6.57976 9.07985 5.83357 10.0003 5.83357C10.9208 5.83357 11.667 6.57976 11.667 7.50023Z" stroke="#808898" strokeWidth="1.3"/>
-   <path d="M15.8337 7.38119C15.8337 9.28483 14.4187 11.6641 12.869 13.2526C11.8496 14.2975 10.7719 15.0002 10.0003 15.0002C9.22877 15.0002 8.15105 14.2975 7.13163 13.2526C5.58196 11.6641 4.16699 9.28483 4.16699 7.38119C4.16699 4.22527 6.77866 1.6669 10.0003 1.6669C13.222 1.6669 15.8337 4.22527 15.8337 7.38119Z" stroke="#808898" strokeWidth="1.3"/>
-   <path d="M12.6285 13.4914C15.4742 13.8464 17.5 14.7611 17.5 15.8336C17.5 17.2143 14.1421 18.3336 10 18.3336C5.85786 18.3336 2.5 17.2143 2.5 15.8336C2.5 14.7611 4.52584 13.8464 7.37151 13.4914" stroke="#808898" strokeWidth="1.3" strokeLinecap="round"/>
- </svg>
-);
 
 export default TournamentList;

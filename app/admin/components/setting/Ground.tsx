@@ -1,6 +1,10 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { groundTextError, groundWarnings, findDuplicateGrounds, normalizeText } from '@/app/utils/groundRules';
+import GroundWarningModal from '../ground/GroundWarningModal';
+import { boundaryError, wholeNumberError, GROUND_NUMBER_VALIDATORS } from '@/app/utils/groundNumbers';
+import { PITCH_TYPES } from "../../utils/pitchTypes";
 import {
   Pencil,
   Trash2,
@@ -12,6 +16,9 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
+import { createLogger } from '@/app/utils/logger';
+
+const log = createLogger('EditGround');
 
 interface Ground {
   id: string;
@@ -20,9 +27,13 @@ interface Ground {
   pitchType: string;
   straightBoundary?: number;
   sideBoundary?: number;
+  numberOfPitches?: number | null;
+  groundCapacity?: number | null;
 }
 
 // --- Modals ---
+
+// Digits only (no minus, dot or letters) and no leading zeros, so 0 and negative values can't be typed.
 
 const EditGroundModal = ({
   groundId,
@@ -43,13 +54,21 @@ const EditGroundModal = ({
     pitchType: "",
     straightBoundary: "",
     sideBoundary: "",
+    numberOfPitches: "",
+    groundCapacity: "",
   });
 
   // Validation Logic
+  // Keep what the user typed; just show/clear the inline message for that field.
+  const onNumberChange = (field: keyof typeof GROUND_NUMBER_VALIDATORS, value: string) => {
+    setFormData((prev: any) => ({ ...prev, [field]: value }));
+    setErrors((prev) => ({ ...prev, [field]: value.trim() ? GROUND_NUMBER_VALIDATORS[field](value) : '' }));
+  };
+
   const validateForm = () => {
     const newErrors: Record<string, string> = {};
     const alphaRegex = /^[A-Za-z\s]+$/;
-    const numberRegex = /^\d+$/;
+    const numberRegex = /^[1-9]\d*$/;
 
     //if (!formData.groundName.trim() || !alphaRegex.test(formData.groundName)) 
      // newErrors.groundName = "For Valid name letter, spaces is required";
@@ -57,15 +76,24 @@ const EditGroundModal = ({
     //if (!formData.location.trim() || !alphaRegex.test(formData.location)) 
      // newErrors.location = "For Valid location letters, spaces is required";
     
+    const nameErr = groundTextError(formData.groundName, 'Ground name');
+    if (nameErr) newErrors.groundName = nameErr;
+    const locErr = groundTextError(formData.location, 'Location');
+    if (locErr) newErrors.location = locErr;
+
     if (!formData.pitchType) 
       newErrors.pitchType = "Pitch Type is required";
     
-    if (!formData.straightBoundary || !numberRegex.test(String(formData.straightBoundary))) 
-      newErrors.straightBoundary = "Numbers only";
+    { const e = boundaryError(String(formData.straightBoundary)); if (e) newErrors.straightBoundary = e; }
     
-    if (!formData.sideBoundary || !numberRegex.test(String(formData.sideBoundary))) 
-      newErrors.sideBoundary = "Numbers only";
+    { const e = boundaryError(String(formData.sideBoundary)); if (e) newErrors.sideBoundary = e; }
 
+    { const e = wholeNumberError(String(formData.numberOfPitches)); if (e) newErrors.numberOfPitches = e; }
+
+    { const e = wholeNumberError(String(formData.groundCapacity)); if (e) newErrors.groundCapacity = e; }
+
+    if (Object.keys(newErrors).length) log.warn('validation failed', newErrors);
+    else log.debug('validation passed');
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -85,6 +113,8 @@ const EditGroundModal = ({
             pitchType: data.pitchType || "",
             straightBoundary: data.straightBoundary || "",
             sideBoundary: data.sideBoundary || "",
+            numberOfPitches: data.numberOfPitches != null ? String(data.numberOfPitches) : "",
+            groundCapacity: data.groundCapacity != null ? String(data.groundCapacity) : "",
           });
         }
       } catch (err) {
@@ -96,9 +126,41 @@ const EditGroundModal = ({
     fetchGround();
   }, [groundId]);
 
+  // "Looks unusual — save anyway?" messages waiting for the user's confirmation.
+  const [pendingWarnings, setPendingWarnings] = useState<string[]>([]);
+
   const handleUpdate = async () => {
+    log.info('update started', { groundId, ...formData });
     if (!validateForm()) return; // Run validation before saving
 
+    // Duplicate check against the association's other grounds (this one is excluded).
+    const warnings = groundWarnings(formData);
+    setSaving(true);
+    try {
+      const listRes = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/ground/my-grounds`, { credentials: 'include' });
+      if (listRes.ok) {
+        const all: Ground[] = await listRes.json();
+        const dup = findDuplicateGrounds(all, formData.groundName, formData.location, groundId);
+        if (dup.exact) {
+          setErrors((prev) => ({ ...prev, groundName: 'A ground with this name and location already exists' }));
+          setSaving(false);
+          return;
+        }
+        if (dup.nameOnly) warnings.push(`Another ground is already named "${dup.nameOnly.name}" (${dup.nameOnly.location}). Is this a different ground?`);
+      }
+    } catch (err) {
+      log.warn('duplicate check skipped', err);
+    }
+    setSaving(false);
+    if (warnings.length > 0) {
+      setPendingWarnings(warnings);
+      return;
+    }
+    await saveGround();
+  };
+
+  const saveGround = async () => {
+    setPendingWarnings([]);
     setSaving(true);
     try {
       const res = await fetch(
@@ -106,16 +168,29 @@ const EditGroundModal = ({
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(formData),
+          // Backend column is `name`; the form field is `groundName`.
+          body: JSON.stringify({
+            name: normalizeText(formData.groundName),
+            location: normalizeText(formData.location),
+            pitchType: formData.pitchType,
+            straightBoundary: formData.straightBoundary,
+            sideBoundary: formData.sideBoundary,
+            numberOfPitches: Number(formData.numberOfPitches),
+            groundCapacity: Number(formData.groundCapacity),
+          }),
           credentials: "include",
         },
       );
+      log.info('update ground response', { status: res.status, ok: res.ok });
       if (res.ok) {
         onRefresh();
         onClose();
+      } else {
+        const errorData = await res.json().catch(() => null);
+        log.error('update ground failed', { status: res.status, errorData });
       }
     } catch (err) {
-      console.error(err);
+      log.error('network/unexpected error while updating ground', err);
     } finally {
       setSaving(false);
     }
@@ -155,7 +230,7 @@ const EditGroundModal = ({
           <div className="space-y-4">
             {/* Ground Name */}
             <div>
-              <label className="text-xs font-semibold text-gray-500 ml-1">Ground Name</label>
+              <label className="text-xs font-semibold text-gray-500 ml-1">Ground Name<span className="text-red-500"> *</span></label>
               <input
                 className={`w-full text-gray-800 border ${errors.groundName ? 'border-red-500' : 'border-gray-100'} bg-gray-50 rounded-xl p-3 text-sm mt-1 outline-none focus:border-black`}
                 value={formData.groundName}
@@ -166,7 +241,7 @@ const EditGroundModal = ({
 
             {/* Location */}
             <div>
-              <label className="text-xs font-semibold text-gray-500 ml-1">Location</label>
+              <label className="text-xs font-semibold text-gray-500 ml-1">Location<span className="text-red-500"> *</span></label>
               <input
                 className={`w-full text-gray-800 border ${errors.location ? 'border-red-500' : 'border-gray-100'} bg-gray-50 rounded-xl p-3 text-sm mt-1 outline-none focus:border-black`}
                 value={formData.location}
@@ -177,7 +252,7 @@ const EditGroundModal = ({
 
             {/* Pitch Type */}
             <div className="relative w-full">
-              <label className="block text-xs font-semibold text-gray-500 ml-1 mb-1">Pitch Type</label>
+              <label className="block text-xs font-semibold text-gray-500 ml-1 mb-1">Pitch Type<span className="text-red-500"> *</span></label>
               <div 
                 onClick={() => setIsDropdownOpen(!isDropdownOpen)}
                 className={`w-full px-4 py-3 rounded-xl border ${errors.pitchType ? 'border-red-500' : 'border-gray-100'} bg-gray-50 text-sm text-gray-800 cursor-pointer flex justify-between items-center outline-none transition-all`}
@@ -189,7 +264,7 @@ const EditGroundModal = ({
               
               {isDropdownOpen && (
                 <div className="absolute left-0 w-full mt-2 bg-white border border-gray-100 rounded-xl shadow-xl z-[60] py-1 h-40 overflow-y-auto">
-                  {["Black Soil ( Balanced )", "Hard Soil", "Green Grass", "Dusty", "Red Soil"].map((type) => (
+                  {PITCH_TYPES.map((type) => (
                     <div
                       key={type}
                       className="px-4 py-3 hover:bg-gray-50 cursor-pointer text-sm text-gray-700 transition-colors"
@@ -208,22 +283,46 @@ const EditGroundModal = ({
             {/* Boundaries */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="text-xs font-semibold text-gray-500 ml-1">Ground Boundary (Straight)</label>
+                <label className="text-xs font-semibold text-gray-500 ml-1">Ground Boundary (Straight)<span className="text-red-500"> *</span></label>
                 <input
                   className={`w-full text-gray-800 border ${errors.straightBoundary ? 'border-red-500' : 'border-gray-100'} bg-gray-50 rounded-xl p-3 text-sm mt-1 outline-none focus:border-black`}
                   value={formData.straightBoundary}
-                  onChange={(e) => setFormData({ ...formData, straightBoundary: e.target.value })}
+                  onChange={(e) => onNumberChange('straightBoundary', e.target.value)}
                 />
                 {errors.straightBoundary && <p className="text-red-500 text-xs mt-1">{errors.straightBoundary}</p>}
               </div>
               <div>
-                <label className="text-xs font-semibold text-gray-500 ml-1">Ground Boundary (Side)</label>
+                <label className="text-xs font-semibold text-gray-500 ml-1">Ground Boundary (Side)<span className="text-red-500"> *</span></label>
                 <input
                   className={`w-full text-gray-800 border ${errors.sideBoundary ? 'border-red-500' : 'border-gray-100'} bg-gray-50 rounded-xl p-3 text-sm mt-1 outline-none focus:border-black`}
                   value={formData.sideBoundary}
-                  onChange={(e) => setFormData({ ...formData, sideBoundary: e.target.value })}
+                  onChange={(e) => onNumberChange('sideBoundary', e.target.value)}
                 />
                 {errors.sideBoundary && <p className="text-red-500 text-xs mt-1">{errors.sideBoundary}</p>}
+              </div>
+            </div>
+
+            {/* Pitches & Capacity */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-semibold text-gray-500 ml-1">Number of Pitches<span className="text-red-500"> *</span></label>
+                <input
+                  inputMode="numeric"
+                  className={`w-full text-gray-800 border ${errors.numberOfPitches ? 'border-red-500' : 'border-gray-100'} bg-gray-50 rounded-xl p-3 text-sm mt-1 outline-none focus:border-black`}
+                  value={formData.numberOfPitches}
+                  onChange={(e) => onNumberChange('numberOfPitches', e.target.value)}
+                />
+                {errors.numberOfPitches && <p className="text-red-500 text-xs mt-1">{errors.numberOfPitches}</p>}
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-gray-500 ml-1">Ground Capacity<span className="text-red-500"> *</span></label>
+                <input
+                  inputMode="numeric"
+                  className={`w-full text-gray-800 border ${errors.groundCapacity ? 'border-red-500' : 'border-gray-100'} bg-gray-50 rounded-xl p-3 text-sm mt-1 outline-none focus:border-black`}
+                  value={formData.groundCapacity}
+                  onChange={(e) => onNumberChange('groundCapacity', e.target.value)}
+                />
+                {errors.groundCapacity && <p className="text-red-500 text-xs mt-1">{errors.groundCapacity}</p>}
               </div>
             </div>
 
@@ -237,6 +336,12 @@ const EditGroundModal = ({
           </div>
         )}
       </div>
+      <GroundWarningModal
+        warnings={pendingWarnings}
+        busy={saving}
+        onCancel={() => setPendingWarnings([])}
+        onConfirm={() => void saveGround()}
+      />
     </div>
   );
 };
@@ -244,9 +349,11 @@ const EditGroundModal = ({
 const DeleteModal = ({
   onClose,
   onConfirm,
+  error,
 }: {
   onClose: () => void;
   onConfirm: () => void;
+  error?: string | null;
 }) => (
   <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
     <div className="bg-white rounded-[24px] md:rounded-[32px] w-full max-w-sm overflow-hidden shadow-2xl relative">
@@ -276,6 +383,9 @@ const DeleteModal = ({
         <p className="text-gray-500 text-sm">
           Are you sure you want to delete this ground?
         </p>
+        {error && (
+          <p className="text-red-500 text-xs md:text-sm mt-3 font-medium">{error}</p>
+        )}
       </div>
       <div className="bg-gray-50 p-6">
         <button
@@ -297,6 +407,7 @@ export const GroundPage: React.FC = () => {
   const [selectedGround, setSelectedGround] = useState<string | null>(null);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   // Pagination States
   const [currentPage, setCurrentPage] = useState(1);
@@ -340,9 +451,14 @@ export const GroundPage: React.FC = () => {
       if (res.ok) {
         fetchGrounds();
         setIsDeleteOpen(false);
+      } else {
+        // e.g. 409 when the ground is already used by matches
+        const data = await res.json().catch(() => null);
+        setDeleteError(data?.message || "Could not delete this ground.");
       }
     } catch (err) {
       console.error(err);
+      setDeleteError("Could not delete this ground.");
     }
   };
 
@@ -368,7 +484,10 @@ export const GroundPage: React.FC = () => {
       </div>
 
       <div className="w-full overflow-x-auto rounded-lg border border-gray-50 md:border-none flex-grow">
-        <table className="w-full text-left min-w-[600px]">
+        <table className="w-full text-left min-w-[600px] table-fixed">
+          <colgroup>
+            <col className="w-[34%]" /><col className="w-[28%]" /><col className="w-[18%]" /><col className="w-[10%]" /><col className="w-[10%]" />
+          </colgroup>
           <thead>
             <tr className="text-gray-600 text-[10px] md:text-xs uppercase tracking-wider font-semibold border-b border-gray-50">
               <th className="pb-4 px-2">Ground Name</th>
@@ -391,22 +510,22 @@ export const GroundPage: React.FC = () => {
                   key={ground.id}
                   className="group hover:bg-gray-50/50 transition-colors"
                 >
-                  <td className="py-4 px-2">
-                    <div className="flex items-center gap-3">
+                  <td className="py-4 px-2 overflow-hidden">
+                    <div className="flex items-center gap-3 min-w-0">
                       <div className="w-8 h-8 md:w-10 md:h-10 bg-indigo-50 rounded-full flex items-center justify-center overflow-hidden flex-shrink-0">
                          <svg width="20" height="20" viewBox="0 0 50 50" fill="none">
                           <path d="M2.5 12.5V2.5L12.5 7.5L2.5 12.5ZM40 12.5V2.5L50 7.5L40 12.5ZM22.5 10V0L32.5 5L22.5 10ZM22.5 50C19.3333 49.9167 16.3854 49.6562 13.6562 49.2188C10.9271 48.7812 8.55208 48.2292 6.53125 47.5625C4.51042 46.8958 2.91667 46.125 1.75 45.25C0.583333 44.375 0 43.4583 0 42.5V20C0 18.9583 0.65625 17.9896 1.96875 17.0938C3.28125 16.1979 5.0625 15.4062 7.3125 14.7188C9.5625 14.0312 12.2083 13.4896 15.25 13.0938C18.2917 12.6979 21.5417 12.5 25 12.5C28.4583 12.5 31.7083 12.6979 34.75 13.0938C37.7917 13.4896 40.4375 14.0312 42.6875 14.7188C44.9375 15.4062 46.7188 16.1979 48.0312 17.0938C49.3438 17.9896 50 18.9583 50 20V42.5C50 43.4583 49.4167 44.375 48.25 45.25C47.0833 46.125 45.4896 46.8958 43.4688 47.5625C41.4479 48.2292 39.0729 48.7812 36.3438 49.2188C33.6146 49.6562 30.6667 49.9167 27.5 50V40H22.5V50ZM25 22.5C29.0417 22.5 32.5312 22.2604 35.4688 21.7812C38.4062 21.3021 40.75 20.75 42.5 20.125C42.5 19.9167 40.9167 19.4271 37.75 18.6562C34.5833 17.8854 30.3333 17.5 25 17.5C19.6667 17.5 15.4167 17.8854 12.25 18.6562C9.08333 19.4271 7.5 19.9167 7.5 20.125C9.25 20.75 11.5938 21.3021 14.5312 21.7812C17.4688 22.2604 20.9583 22.5 25 22.5ZM17.5 44.625V35H32.5V44.625C35.8333 44.2917 38.5625 43.8021 40.6875 43.1562C42.8125 42.5104 44.25 41.9375 45 41.4375V24.5C42.7083 25.4167 39.8333 26.1458 36.375 26.6875C32.9167 27.2292 29.125 27.5 25 27.5C20.875 27.5 17.0833 27.2292 13.625 26.6875C10.1667 26.1458 7.29167 25.4167 5 24.5V41.4375C5.75 41.9375 7.1875 42.5104 9.3125 43.1562C11.4375 43.8021 14.1667 44.2917 17.5 44.625Z" fill="#5D5FEF" />
                         </svg>
                       </div>
-                      <span className="text-gray-900 text-xs md:text-sm font-medium">
+                      <span title={ground.name} className="block min-w-0 truncate text-gray-900 text-xs md:text-sm font-medium">
                         {ground.name}
                       </span>
                     </div>
                   </td>
                   <td className="py-4 px-2 text-gray-500 text-xs md:text-sm font-medium">
-                    {ground.location}
+                    <span title={ground.location} className="block min-w-0 truncate">{ground.location}</span>
                   </td>
-                  <td className="py-4 px-2 text-gray-500 text-xs md:text-sm font-medium">
+                  <td className="py-4 px-2 text-gray-500 text-xs md:text-sm font-medium truncate" title={ground.pitchType}>
                     {ground.pitchType}
                   </td>
                   <td className="py-4 px-2">
@@ -414,6 +533,7 @@ export const GroundPage: React.FC = () => {
                       <button
                         onClick={() => {
                           setSelectedGround(ground.id);
+                          setDeleteError(null);
                           setIsDeleteOpen(true);
                         }}
                         className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all"
@@ -502,6 +622,7 @@ export const GroundPage: React.FC = () => {
         <DeleteModal
           onClose={() => setIsDeleteOpen(false)}
           onConfirm={handleDelete}
+          error={deleteError}
         />
       )}
     </div>

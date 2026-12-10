@@ -1,83 +1,137 @@
 
 "use client";
 
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useCallback } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import stadiumImage from '../../../../public/stadium.png';
-import {  ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, PlusSquare, Edit3, CalendarDays, Trash2, Ban } from 'lucide-react';
+import CreateTournamentModal from './CreateTournamentModal';
+import EditTournamentModal from './EditTournamentModal';
+import { tournamentProgress, tournamentStart, tournamentEnd, getTournamentLifecycleStatus, TOURNAMENT_STATUS_BADGE, isTournamentCancelled, CANCELLED_BADGE, formatTournamentDateRange } from '../../utils/tournamentStatus';
+import MatchTypeFilter from './MatchTypeFilter';
+import TournamentWinner from './TournamentWinner';
+import StatusModal from '@/app/components/auth/StatusModal';
+import { apiErrorMessage } from '@/app/utils/apiError';
 
 interface Tournament {
   id: string;
   name: string;
-  location: string;
-  category: string;
-  teamCount: number;
-  startDate: string;
-  endDate: string;
-  createdAt: string;
+  type?: string | null;
+  location: string | null;
+  match_type?: string;
+  team_count: number;
+  start_date: string;
+  end_date: string;
+  status?: string;
+  cancellation_reason?: string | null;
+  winner_team_id?: string | null;
+  created_at: string;
 }
 
 export default function ActiveTournaments() {
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [loading, setLoading] = useState(true);
-  
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [editTournamentId, setEditTournamentId] = useState<string | null>(null);
+  // Tournaments whose winner is already declared can't be edited any more.
+  const [winnerDeclared, setWinnerDeclared] = useState<Record<string, boolean>>({});
+
+  // Delete flow: confirm popup -> DELETE call -> success/error popup.
+  const [deleteTarget, setDeleteTarget] = useState<Tournament | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [statusInfo, setStatusInfo] = useState<{ type: 'success' | 'error'; title: string; message: string } | null>(null);
+
+  // Cancel flow: reason popup -> PATCH status=cancelled -> success/error popup.
+  const [cancelTarget, setCancelTarget] = useState<Tournament | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelReasonError, setCancelReasonError] = useState('');
+  const [cancelling, setCancelling] = useState(false);
+
   // Pagination & Search States
   const [currentPage, setCurrentPage] = useState(1);
   const [searchQuery, setSearchQuery] = useState("");
+  const [matchTypeFilter, setMatchTypeFilter] = useState<string>('All');
   const itemsPerPage = 12; // 4 columns * 3 rows
 
-  useEffect(() => {
-    const fetchTournaments = async () => {
-      try {
-        const response = await fetch(
-          `${process.env.NEXT_PUBLIC_Backend_URL}/tournaments/operator-tournaments`,
-          { credentials: "include" }
+  const fetchTournaments = useCallback(async () => {
+    try {
+      // The API paginates (default page is small), so ask for big pages and read every page —
+      // otherwise only the first few tournaments load and the grid never gets a 2nd page.
+      const base = `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments`;
+      const response = await fetch(`${base}?page=1&per_page=100`, { credentials: "include" });
+
+      if (!response.ok) throw new Error(`Error: ${response.status}`);
+
+      const json = await response.json();
+      const data: Tournament[] = [...(json.data || [])];
+      const pages: number = json.pagination?.pages || json.pages || json.total_pages || 1;
+      if (pages > 1) {
+        const rest = await Promise.all(
+          Array.from({ length: pages - 1 }, (_, i) =>
+            fetch(`${base}?page=${i + 2}&per_page=100`, { credentials: "include" })
+              .then((r) => (r.ok ? r.json() : { data: [] }))
+              .catch(() => ({ data: [] }))
+          )
         );
-
-        if (!response.ok) throw new Error(`Error: ${response.status}`);
-
-        const data: Tournament[] = await response.json();
-        const now = new Date();
-
-        const sortedData = data.sort((a, b) => {
-          const aStart = new Date(a.startDate);
-          const aEnd = new Date(a.endDate);
-          const bStart = new Date(b.startDate);
-          const bEnd = new Date(b.endDate);
-
-          const getStatusWeight = (start: Date, end: Date) => {
-            if (now >= start && now <= end) return 0;
-            if (now < start) return 1;
-            return 2;
-          };
-
-          const weightA = getStatusWeight(aStart, aEnd);
-          const weightB = getStatusWeight(bStart, bEnd);
-
-          return weightA !== weightB 
-            ? weightA - weightB 
-            : aStart.getTime() - bStart.getTime();
-        });
-
-        setTournaments(sortedData);
-      } catch (error) {
-        console.error("Failed to fetch tournaments:", error);
-      } finally {
-        setLoading(false);
+        rest.forEach((r) => data.push(...(r.data || [])));
       }
-    };
+      console.log("Tournament",data);
+      const now = new Date();
 
-    fetchTournaments();
+      const sortedData = data.sort((a, b) => {
+        const aStart = tournamentStart(a.start_date) ?? new Date(NaN);
+        const aEnd = tournamentEnd(a.end_date) ?? new Date(NaN);
+        const bStart = tournamentStart(b.start_date) ?? new Date(NaN);
+        const bEnd = tournamentEnd(b.end_date) ?? new Date(NaN);
+
+        const getStatusWeight = (start: Date, end: Date, cancelled: boolean) => {
+          if (cancelled) return 3; // Cancelled always sorts last
+          if (now >= start && now <= end) return 0;
+          if (now < start) return 1;
+          return 2;
+        };
+
+        const weightA = getStatusWeight(aStart, aEnd, isTournamentCancelled(a.status));
+        const weightB = getStatusWeight(bStart, bEnd, isTournamentCancelled(b.status));
+
+        if (weightA !== weightB) return weightA - weightB;
+        // Live (weight 0): most recently created first.
+        if (weightA === 0) {
+          const aCreated = new Date(a.created_at).getTime() || 0;
+          const bCreated = new Date(b.created_at).getTime() || 0;
+          return bCreated - aCreated;
+        }
+        // Completed (weight 2): most recently ended first. Live/Upcoming:
+        // unchanged — soonest to start first.
+        if (weightA === 2) {
+          // Most recently ended first; ties broken by most recently created.
+          const byEnd = bEnd.getTime() - aEnd.getTime();
+          if (byEnd !== 0) return byEnd;
+          return (new Date(b.created_at).getTime() || 0) - (new Date(a.created_at).getTime() || 0);
+        }
+        return aStart.getTime() - bStart.getTime();
+      });
+
+      setTournaments(sortedData);
+    } catch (error) {
+      console.error("Failed to fetch tournaments:", error);
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    fetchTournaments();
+  }, [fetchTournaments]);
 
   // Filter Logic
   const filteredTournaments = useMemo(() => {
-    return tournaments.filter(t => 
-      t.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      t.location.toLowerCase().includes(searchQuery.toLowerCase())
+    return tournaments.filter(t =>
+      (matchTypeFilter === 'All' || (String(t.match_type ?? '').toUpperCase() === matchTypeFilter)) &&
+      t.name.toLowerCase().includes(searchQuery.toLowerCase())
     );
-  }, [tournaments, searchQuery]);
+  }, [tournaments, searchQuery, matchTypeFilter]);
 
   // Pagination Logic
   const totalPages = Math.ceil(filteredTournaments.length / itemsPerPage);
@@ -86,16 +140,87 @@ export default function ActiveTournaments() {
     currentPage * itemsPerPage
   );
 
-  const getProgress = (startStr: string, endStr: string) => {
-    const now = new Date().getTime();
-    const start = new Date(startStr).getTime();
-    const end = new Date(endStr).getTime();
-    if (now < start) return 0;
-    if (now > end) return 100;
-    const total = end - start;
-    const elapsed = now - start;
-    return Math.round((elapsed / total) * 100);
+  const confirmDelete = async () => {
+    if (!deleteTarget || deleting) return;
+    const target = deleteTarget;
+    setDeleting(true);
+    try {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${target.id}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      if (!res.ok) {
+        setDeleteTarget(null);
+        setStatusInfo({ type: 'error', title: 'Could not delete tournament', message: await apiErrorMessage(res, `“${target.name}” could not be deleted. Please try again.`) });
+        return;
+      }
+      setTournaments((prev) => prev.filter((x) => x.id !== target.id));
+      setDeleteTarget(null);
+      setStatusInfo({ type: 'success', title: 'Tournament deleted', message: `“${target.name}” has been deleted.` });
+    } catch {
+      setDeleteTarget(null);
+      setStatusInfo({ type: 'error', title: 'Could not delete tournament', message: await apiErrorMessage(null, '') });
+    } finally {
+      setDeleting(false);
+    }
   };
+
+  const closeCancel = () => { setCancelTarget(null); setCancelReason(''); setCancelReasonError(''); };
+
+  const confirmCancel = async () => {
+    if (!cancelTarget || cancelling) return;
+    const reason = cancelReason.trim();
+    if (!reason) { setCancelReasonError('Please tell us why this tournament is being cancelled.'); return; }
+    if (reason.length < 5) { setCancelReasonError('Please give a little more detail (at least 5 characters).'); return; }
+    const target = cancelTarget;
+    setCancelling(true);
+    try {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${target.id}`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'cancelled', cancellation_reason: reason }),
+      });
+      if (!res.ok) {
+        let message = await apiErrorMessage(res, `“${target.name}” could not be cancelled. Please try again.`);
+        if (res.status === 409) message = 'This tournament can’t be cancelled because a match is in progress or the tournament is already completed.';
+        closeCancel();
+        setStatusInfo({ type: 'error', title: 'Could not cancel tournament', message });
+        return;
+      }
+      setTournaments((prev) => prev.map((x) => x.id === target.id ? { ...x, status: 'cancelled', cancellation_reason: reason } : x));
+      closeCancel();
+      fetchTournaments(); // re-sort so cancelled tournaments move to the end
+      setStatusInfo({ type: 'success', title: 'Tournament cancelled', message: `“${target.name}” has been cancelled.` });
+    } catch {
+      closeCancel();
+      setStatusInfo({ type: 'error', title: 'Could not cancel tournament', message: await apiErrorMessage(null, '') });
+    } finally {
+      setCancelling(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!cancelTarget) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !cancelling) closeCancel(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [cancelTarget, cancelling]);
+
+  // Escape cancels the confirmation (unless a delete is in progress).
+  useEffect(() => {
+    if (!deleteTarget) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !deleting) setDeleteTarget(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [deleteTarget, deleting]);
+
+  // If a delete empties the last page, step back so the grid isn't blank.
+  useEffect(() => {
+    if (currentPage > 1 && currentPage > totalPages) setCurrentPage(Math.max(1, totalPages));
+  }, [currentPage, totalPages]);
+
+  const getProgress = (startStr: string, endStr: string) => tournamentProgress(startStr, endStr);
 
   if (loading) {
     return (
@@ -112,12 +237,26 @@ export default function ActiveTournaments() {
 
   return (
     <div>
-      
+      <div className="flex justify-end mb-3">
+        <button
+          onClick={() => setIsCreateModalOpen(true)}
+          className="flex items-center gap-2 bg-[#0F1117] text-white px-4 py-2.5 rounded-xl font-semibold text-sm hover:bg-slate-800 transition-colors"
+        >
+          <PlusSquare className="w-5 h-5" />
+          Create Tournament
+        </button>
+      </div>
+
     <div className="bg-white p-6 rounded-[24px] border border-gray-200 shadow-xs w-full">
       {/* Header with Search */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
         <h2 className="text-xl font-bold text-slate-900 tracking-tight">Active Tournaments</h2>
-        
+
+        <div className="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
+          <MatchTypeFilter
+            value={matchTypeFilter}
+            onChange={(v) => { setMatchTypeFilter(v); setCurrentPage(1); }}
+          />
         <div className="relative w-full md:w-72">
           <input
             type="text"
@@ -127,9 +266,10 @@ export default function ActiveTournaments() {
                 setSearchQuery(e.target.value);
                 setCurrentPage(1); // Reset to page 1 on search
             }}
-            className="w-full pl-10 pr-4 py-2 bg-slate-50 text-gray-400 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+            className="w-full pl-10 pr-4 py-2 bg-slate-50 text-slate-900 placeholder:text-slate-500 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
           />
-          <SearchIcon className="absolute left-3 top-2.5 text-slate-400" />
+          <SearchIcon className="absolute left-3 top-2.5 text-slate-600" />
+        </div>
         </div>
       </div>
 
@@ -137,17 +277,15 @@ export default function ActiveTournaments() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         {currentItems.length > 0 ? (
           currentItems.map((t) => {
-            const now = new Date();
-            const start = new Date(t.startDate);
-            const end = new Date(t.endDate);
-            const isLive = now >= start && now <= end;
-            const isPast = now > end;
-            const progress = getProgress(t.startDate, t.endDate);
+            const lifecycleStatus = getTournamentLifecycleStatus(t.start_date, t.end_date);
+            const isCancelled = isTournamentCancelled(t.status);
+            const isLive = lifecycleStatus === 'LIVE' && !isCancelled;
+            const progress = getProgress(t.start_date, t.end_date);
 
             return (
-              <Link 
-                key={t.id} 
-                href={`/admin/tournament/${t.id}`}
+              <Link
+                key={t.id}
+                href={`/admin/tournament/${t.id}/teams`}
                 className="flex flex-col border border-slate-100 transition-all rounded-xl bg-white overflow-hidden group hover:border-blue-400 hover:shadow-md active:scale-[0.98]"
               >
                 <div className="relative aspect-[12/5] overflow-hidden">
@@ -155,37 +293,90 @@ export default function ActiveTournaments() {
                     src={stadiumImage} 
                     alt="Stadium" 
                     fill 
+                    sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
+                    loading="eager"
                     className="object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent p-4 flex flex-col justify-between">
-                    <div className="flex justify-end">
-                      <span className={`text-[10px] font-bold px-2 py-1 rounded-[6px] flex items-center gap-1 ${
-                        isLive ? 'bg-red-500 text-white' : 'bg-emerald-600 text-white'
-                      }`}>
+                    <div className="flex justify-between items-start">
+                      <span className={`text-[10px] font-bold px-2 py-1 rounded-[6px] flex items-center gap-1 ${isCancelled ? CANCELLED_BADGE : TOURNAMENT_STATUS_BADGE[lifecycleStatus]}`}>
                         {isLive && <span className="w-1.5 h-1.5 bg-white rounded-full animate-pulse"></span>}
-                        {isLive ? 'LIVE' : (isPast ? 'COMPLETED' : 'UPCOMING')}
+                        {isCancelled ? 'CANCELLED' : lifecycleStatus}
                       </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setDeleteTarget(t);
+                        }}
+                        className="p-1.5 bg-white/90 text-red-600 hover:bg-red-600 hover:text-white rounded-lg transition-colors cursor-pointer"
+                        title="Delete Tournament"
+                        aria-label={`Delete ${t.name}`}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </div>
-                    <p className="text-xs font-semibold text-white/90 uppercase tracking-wider">{t.category || 'T20'}</p>
+                    <p className="text-xs font-semibold text-white/90 uppercase tracking-wider">{t.match_type || 'T20'}</p>
                   </div>
                 </div>
                 
                 <div className="p-4 flex flex-col flex-grow">
-                  <h3 className="text-md font-semibold text-slate-800 leading-tight mb-3 group-hover:text-blue-600 transition-colors">
-                    {t.name}
-                  </h3>
-                  
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <h3 className="text-md font-semibold text-slate-800 leading-tight group-hover:text-blue-600 transition-colors truncate">
+                      {t.name}
+                    </h3>
+                    {lifecycleStatus !== 'COMPLETED' && !winnerDeclared[t.id] && !isCancelled && (
+                      <div className="flex items-center gap-0.5 shrink-0">
+                      <button
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setEditTournamentId(t.id);
+                        }}
+                        className="p-1 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors shrink-0 cursor-pointer"
+                        title="Edit Tournament"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setCancelTarget(t);
+                          setCancelReason('');
+                          setCancelReasonError('');
+                        }}
+                        className="p-1 text-amber-600 hover:bg-amber-50 rounded-lg transition-colors shrink-0 cursor-pointer"
+                        title="Cancel Tournament"
+                        aria-label={`Cancel ${t.name}`}
+                      >
+                        <Ban className="w-3.5 h-3.5" />
+                      </button>
+                      </div>
+                    )}
+                  </div>
+
                   <div  >
                     <div className="flex items-center justify-between text-xs text-slate-700">
                       <div className="flex items-center gap-1.5">
                         <UsersIcon />
-                        <span>{t.teamCount || 0} Teams</span>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <LocationIcon />
-                        <span className="truncate max-w-[80px]">{t.location}</span>
+                        <span>{t.team_count || 0} Teams</span>
                       </div>
                     </div>
+
+                    <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-2">
+                      <CalendarDays className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{formatTournamentDateRange(t.start_date, t.end_date)}</span>
+                    </div>
+                    {isCancelled && (
+                      <div className="mt-2 rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-[11px] text-amber-800 truncate">
+                        <span className="font-semibold">Cancelled:</span>{' '}
+                        <span title={t.cancellation_reason || undefined}>{t.cancellation_reason || 'No reason provided.'}</span>
+                      </div>
+                    )}
+                    {/* shown whenever the final has been decided, even if the tournament's end date hasn't passed yet */}
+                    {lifecycleStatus !== 'UPCOMING' && <TournamentWinner tournamentId={t.id} isSeries={t.type === 'bilateral_series'} onResolved={(has) => setWinnerDeclared((prev) => (!!prev[t.id] === has ? prev : { ...prev, [t.id]: has }))} />}
 
                     <div className="pt-2">
                       <div className="flex items-center justify-between text-[10px]  text-slate-700 mb-1">
@@ -246,8 +437,97 @@ export default function ActiveTournaments() {
     Next <ChevronRight className="w-4 h-4" />
   </button>
 </div>
-        
-    
+
+      <CreateTournamentModal
+        isOpen={isCreateModalOpen}
+        onClose={() => setIsCreateModalOpen(false)}
+        onCreated={fetchTournaments}
+      />
+
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => !deleting && setDeleteTarget(null)}>
+          <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-xl text-center" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+            <div className="w-14 h-14 mx-auto mb-3 bg-red-100 rounded-full flex items-center justify-center">
+              <Trash2 className="w-7 h-7 text-red-500" />
+            </div>
+            <h3 className="text-lg font-bold text-slate-900">Delete tournament?</h3>
+            <p className="text-sm text-slate-600 mt-2">
+              Are you sure you want to delete <span className="font-semibold">“{deleteTarget.name}”</span>? This cannot be undone.
+            </p>
+            <div className="flex justify-center gap-3 mt-6">
+              <button
+                onClick={() => setDeleteTarget(null)}
+                disabled={deleting}
+                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmDelete}
+                disabled={deleting}
+                className="px-4 py-2 text-sm font-semibold text-white bg-red-600 rounded-lg hover:bg-red-700 disabled:opacity-60"
+              >
+                {deleting ? 'Deleting…' : 'Yes, delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {cancelTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => !cancelling && closeCancel()}>
+          <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-xl text-center" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+            <div className="w-14 h-14 mx-auto mb-3 bg-amber-100 rounded-full flex items-center justify-center">
+              <Ban className="w-7 h-7 text-amber-600" />
+            </div>
+            <h3 className="text-lg font-bold text-slate-900">Cancel tournament?</h3>
+            <p className="text-sm text-slate-600 mt-2">
+              Why do you want to cancel <span className="font-semibold">“{cancelTarget.name}”</span>?
+            </p>
+            <textarea
+              value={cancelReason}
+              onChange={(e) => { setCancelReason(e.target.value); if (cancelReasonError) setCancelReasonError(''); }}
+              maxLength={500}
+              rows={3}
+              placeholder="Enter the reason for cancelling"
+              className={`mt-4 w-full text-left text-sm text-slate-900 placeholder:text-slate-400 bg-slate-50 border rounded-xl px-3 py-2 resize-none focus:outline-none focus:ring-2 focus:ring-amber-500/20 ${cancelReasonError ? 'border-red-400' : 'border-slate-300 focus:border-amber-500'}`}
+              autoFocus
+            />
+            {cancelReasonError && <p className="text-xs text-red-600 mt-1 text-left">{cancelReasonError}</p>}
+            <div className="flex justify-center gap-3 mt-5">
+              <button
+                onClick={closeCancel}
+                disabled={cancelling}
+                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50"
+              >
+                Keep Tournament
+              </button>
+              <button
+                onClick={confirmCancel}
+                disabled={cancelling}
+                className="px-4 py-2 text-sm font-semibold text-white bg-amber-600 rounded-lg hover:bg-amber-700 disabled:opacity-60"
+              >
+                {cancelling ? 'Cancelling…' : 'Cancel Tournament'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <StatusModal
+        isOpen={!!statusInfo}
+        onClose={() => setStatusInfo(null)}
+        type={statusInfo?.type ?? 'success'}
+        title={statusInfo?.title ?? ''}
+        message={statusInfo?.message ?? ''}
+      />
+
+      <EditTournamentModal
+        isOpen={!!editTournamentId}
+        onClose={() => setEditTournamentId(null)}
+        onUpdated={fetchTournaments}
+        tournamentId={editTournamentId || ''}
+      />
     </div>
   );
 }
@@ -264,13 +544,6 @@ const UsersIcon = () => (
  </svg>
 );
 
-const LocationIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none">
-   <path d="M11.667 7.50023C11.667 8.42071 10.9208 9.1669 10.0003 9.1669C9.07985 9.1669 8.33366 8.42071 8.33366 7.50023C8.33366 6.57976 9.07985 5.83357 10.0003 5.83357C10.9208 5.83357 11.667 6.57976 11.667 7.50023Z" stroke="#808898" strokeWidth="1.3"/>
-   <path d="M15.8337 7.38119C15.8337 9.28483 14.4187 11.6641 12.869 13.2526C11.8496 14.2975 10.7719 15.0002 10.0003 15.0002C9.22877 15.0002 8.15105 14.2975 7.13163 13.2526C5.58196 11.6641 4.16699 9.28483 4.16699 7.38119C4.16699 4.22527 6.77866 1.6669 10.0003 1.6669C13.222 1.6669 15.8337 4.22527 15.8337 7.38119Z" stroke="#808898" strokeWidth="1.3"/>
-   <path d="M12.6285 13.4914C15.4742 13.8464 17.5 14.7611 17.5 15.8336C17.5 17.2143 14.1421 18.3336 10 18.3336C5.85786 18.3336 2.5 17.2143 2.5 15.8336C2.5 14.7611 4.52584 13.8464 7.37151 13.4914" stroke="#808898" strokeWidth="1.3" strokeLinecap="round"/>
- </svg>
-);
 
 
 

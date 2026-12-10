@@ -20,6 +20,52 @@ interface AnalyticsProps {
   activeRole: PlayerRole;
 }
 
+// Growth is "up" unless it is negative (the API sends e.g. "14.07%" / "-24.60%", no "+").
+const isNegativeGrowth = (growth?: string) => String(growth ?? '').trim().startsWith('-');
+
+interface TrendPoint {
+  match_id: string;
+  date: string;
+  runs?: number;
+  wickets?: number;
+}
+
+// Performance graph of a player's last 5 matches (runs for batsmen, wickets for bowlers).
+const PerformanceGraph: React.FC<{ trend?: TrendPoint[]; metric: 'runs' | 'wickets'; negative: boolean }> = ({ trend, metric, negative }) => {
+  const points = [...(trend || [])]
+    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+    .slice(-5)
+    .map((t) => ({ value: Number(t[metric] ?? 0), date: t.date }));
+
+  // A graph needs at least 2 matches; a lone dot says nothing.
+  if (points.length === 0) {
+    return <span className="text-[11px] text-slate-400">No matches yet</span>;
+  }
+  if (points.length === 1) {
+    return <span className="text-[11px] text-slate-400">Needs 2+ matches</span>;
+  }
+
+  const W = 100;
+  const H = 30;
+  const PAD = 4;
+  const max = Math.max(...points.map((p) => p.value), 1);
+  const x = (i: number) => (points.length === 1 ? W / 2 : PAD + (i * (W - PAD * 2)) / (points.length - 1));
+  const y = (v: number) => H - PAD - (v / max) * (H - PAD * 2);
+  const color = negative ? '#ef4444' : '#10b981';
+  const line = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i)},${y(p.value)}`).join(' ');
+
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-full overflow-visible">
+      {points.length > 1 && <path d={line} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />}
+      {points.map((p, i) => (
+        <circle key={i} cx={x(i)} cy={y(p.value)} r="2.5" fill={color}>
+          <title>{`${new Date(p.date).toLocaleDateString('en-GB')}: ${p.value} ${metric}`}</title>
+        </circle>
+      ))}
+    </svg>
+  );
+};
+
 //  Analytics Component
 const Analytics: React.FC<AnalyticsProps> = ({ activeRole }) =>{
   
@@ -118,9 +164,12 @@ const Analytics: React.FC<AnalyticsProps> = ({ activeRole }) =>{
 export default function DashboardStats() {
   const [activeTab, setActiveTab] = useState('Player Stats');
   const [activeRole, setActiveRole] = useState<PlayerRole>('Batsman');
+  const [loadError, setLoadError] = useState('');
   const [statsData, setStatsData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
-  const tabs = ['Player Stats', 'Analytics'];
+  // Analytics tab is hidden for now.
+  // const tabs = ['Player Stats', 'Analytics'];
+  const tabs = ['Player Stats'];
 
   // Fetch data using native fetch
   useEffect(() => {
@@ -128,15 +177,22 @@ export default function DashboardStats() {
       const fetchData = async () => {
         setLoading(true);
         try {
-          const response = await fetch(`${process.env.NEXT_PUBLIC_SCORING_API_URL}/api/v1/statistics/leaders`, {
+          const response = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/statistics/leaders`, { credentials: 'include',
   method: 'GET', // or your required method
   headers: {
-    "ngrok-skip-browser-warning": "true",
+
     "Content-Type": "application/json" // Include if your API requires it
   }
 });
+          if (!response.ok) {
+            setLoadError(response.status >= 500
+              ? 'Player statistics are temporarily unavailable. Please try again in a moment.'
+              : 'We could not load player statistics. Please refresh the page.');
+            setStatsData([]);
+            return;
+          }
+          setLoadError('');
           const data = await response.json();
-          console.log("Fetched stats data:", data);
           // Merge run scorers and wicket takers into one list
           const combined = [
             ...(data.top_run_scorers || []),
@@ -145,6 +201,7 @@ export default function DashboardStats() {
           setStatsData(combined);
         } catch (error) {
           console.error("Failed to fetch stats:", error);
+          setLoadError('Could not reach the server. Please check your internet connection and try again.');
         } finally {
           setLoading(false);
         }
@@ -191,7 +248,7 @@ export default function DashboardStats() {
       <div className="mt-1">
         {activeTab === 'Player Stats' && (
           <div className="w-full overflow-x-auto scrollbar-hide max-h-[250px] overflow-y-auto">
-            {loading ? <p className="text-center p-4 text-sm text-slate-400">Loading...</p> : (
+            {loading ? <p className="text-center p-4 text-sm text-slate-400">Loading...</p> : loadError ? <p className="text-center p-4 text-sm text-red-600">{loadError}</p> : (
               <table className="w-full text-left border-collapse min-w-[600px]">
                 <thead className="sticky top-0 bg-white z-10 ">
                   <tr className="text-[11px]  uppercase tracking-wider font-bold text-black">
@@ -214,21 +271,23 @@ export default function DashboardStats() {
                       </td>
                       <td className="py-4 text-xs font-bold text-gray-700 text-center">{activeRole === 'Batsman' ? p.total_runs : p.total_wickets}</td>
                       <td className="py-4">
-  <div className="w-20 h-6 mx-auto">
-    <svg viewBox="0 0 100 30" className="w-full h-full">
-      {/* Check if the string starts with a '+' */}
-      <path 
-        d="M0,20 L50,5 L100,25" 
-        fill="none" 
-        stroke={p.growth.startsWith('+') ? "#10b981" : "#ef4444"} 
-        strokeWidth="3" 
-      />
-    </svg>
-  </div>
-</td>
-<td className={`py-4 text-xs font-bold text-center ${p.growth.startsWith('+') ? "text-green-500" : "text-red-500"}`}>
-  {p.growth}
-</td>
+                        <div className="w-24 h-7 mx-auto">
+                          <PerformanceGraph
+                            trend={p.performance_trend}
+                            metric={activeRole === 'Batsman' ? 'runs' : 'wickets'}
+                            negative={isNegativeGrowth(p.growth)}
+                          />
+                        </div>
+                      </td>
+                      {/* Growth compares against earlier matches, so it is meaningless with fewer than 2 */}
+                      {(() => {
+                        const hasHistory = (p.performance_trend?.length ?? 0) >= 2 && p.growth != null;
+                        return (
+                          <td title={hasHistory ? undefined : 'Not enough match history to show growth'} className={`py-4 text-xs font-bold text-center ${!hasHistory ? 'text-slate-400' : isNegativeGrowth(p.growth) ? 'text-red-500' : 'text-green-500'}`}>
+                            {hasHistory ? p.growth : '—'}
+                          </td>
+                        );
+                      })()}
                       <td className="py-4 text-sm font-bold text-slate-400 text-center">
                         {activeRole === 'Batsman' ? p.strike_rate : p.economy}
                       </td>
@@ -240,7 +299,7 @@ export default function DashboardStats() {
           </div>
         )}
         
-        {activeTab === 'Analytics' && <Analytics activeRole={activeRole} />}
+        {/* {activeTab === 'Analytics' && <Analytics activeRole={activeRole} />} */}
       </div>
     </div>
   );
