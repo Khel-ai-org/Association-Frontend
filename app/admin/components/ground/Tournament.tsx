@@ -5,7 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Search, ChevronLeft, ChevronRight, Users, CalendarDays } from 'lucide-react';
 import stadiumImage from '../../../../public/stadium.png'; // Ensure this path is correct
-import { tournamentProgress, tournamentStart, tournamentEnd, getTournamentLifecycleStatus, TOURNAMENT_STATUS_BADGE, isTournamentCancelled, CANCELLED_BADGE, formatTournamentDateRange } from '../../utils/tournamentStatus';
+import { tournamentMatchStats, progressFromStats, statusFromStats, type TournamentMatchStats, tournamentStart, tournamentEnd, TOURNAMENT_STATUS_BADGE, isTournamentCancelled, CANCELLED_BADGE, formatTournamentDateRange } from '../../utils/tournamentStatus';
 import MatchTypeFilter from '../tournament/MatchTypeFilter';
 import TournamentWinner from '../tournament/TournamentWinner';
 
@@ -35,7 +35,7 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
   const [currentPage, setCurrentPage] = useState(1);
   const [loadError, setLoadError] = useState('');
   // Completed / total fixtures per tournament id, loaded after the list.
-  const [matchStats, setMatchStats] = useState<Record<string, { done: number; total: number }>>({});
+  const [matchStats, setMatchStats] = useState<Record<string, TournamentMatchStats>>({});
 
   const itemsPerPage = 12; // 3 rows * 4 columns
 
@@ -111,7 +111,6 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
   useEffect(() => {
     if (tournaments.length === 0) return;
     let cancelled = false;
-    const done = new Set(['completed', 'finished', 'result', 'ended']);
     (async () => {
       const entries = await Promise.all(
         tournaments.map(async (t) => {
@@ -120,8 +119,7 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
             if (!res.ok) return null;
             const data = await res.json();
             const fixtures: any[] = Array.isArray(data) ? data : data?.matches || [];
-            const completed = fixtures.filter((f) => done.has(String(f?.match?.status ?? '').trim().toLowerCase())).length;
-            return [t.id, { done: completed, total: fixtures.length }] as const;
+            return [t.id, tournamentMatchStats(fixtures)] as const;
           } catch {
             return null;
           }
@@ -147,7 +145,6 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
     currentPage * itemsPerPage
   );
 
-  const getProgress = (startStr: string, endStr: string) => tournamentProgress(startStr, endStr);
 
   return (
     <div className="w-full space-y-6">
@@ -186,15 +183,11 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
             </div>
           ) : currentItems.length > 0 ? (
             currentItems.map((t) => {
-              const lifecycleStatus = getTournamentLifecycleStatus(t.start_date, t.end_date);
+              const stats = matchStats[t.id];
+              const lifecycleStatus = statusFromStats(stats, t.start_date, t.end_date);
               const isCancelled = isTournamentCancelled(t.status);
               const isLive = lifecycleStatus === 'LIVE' && !isCancelled;
-              const stats = matchStats[t.id];
-              const dateProgress = getProgress(t.start_date, t.end_date);
-              // Weighted blend: completed matches count 70%, elapsed dates 30%; date only until fixtures exist.
-              const progress = stats && stats.total > 0
-                ? Math.round((stats.done / stats.total) * 100 * 0.7 + dateProgress * 0.3)
-                : dateProgress;
+              const progress = progressFromStats(stats, t.start_date, t.end_date);
 
               return (
                 <Link

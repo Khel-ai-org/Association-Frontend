@@ -10,7 +10,7 @@ import AddTeamsModal from './AddTeamsModal';
 import GenerateFixtureModal from './GenerateFixtureModal';
 import StatusModal from '@/app/components/auth/StatusModal';
 import { friendlyError } from '../../utils/friendlyError';
-import { tournamentProgress, isTournamentCancelled, CANCELLED_BADGE } from '../../utils/tournamentStatus';
+import { progressFromStats, statusFromStats, tournamentMatchStats, isTournamentCancelled, CANCELLED_BADGE, TOURNAMENT_STATUS_BADGE } from '../../utils/tournamentStatus';
 
 interface TeamsPageProps {
   tournamentId: string;
@@ -70,6 +70,7 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
   const [isAddTeamsOpen, setIsAddTeamsOpen] = useState(false);
   const [isGenerateFixtureOpen, setIsGenerateFixtureOpen] = useState(false);
   const [fixturesExist, setFixturesExist] = useState(false);
+  const [fixtureList, setFixtureList] = useState<{ match?: { status?: string | null } | null }[]>([]);
   const [standings, setStandings] = useState<StandingRow[]>([]);
   const [loadingStandings, setLoadingStandings] = useState(true);
   const itemsPerPage = 14; // 7 columns * 2 rows
@@ -144,6 +145,7 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
         const data = await response.json();
         const list = Array.isArray(data) ? data : data?.matches || [];
         setFixturesExist(list.length > 0);
+        setFixtureList(list);
       }
     } catch (error) {
       console.error('Error checking existing fixtures:', error);
@@ -263,7 +265,9 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
     }
   };
 
-  const calculateProgress = () => tournamentProgress(tournament?.start_date, tournament?.end_date);
+  const matchStats = tournamentMatchStats(fixtureList);
+  const calculateProgress = () => progressFromStats(matchStats, tournament?.start_date, tournament?.end_date);
+  const lifecycleStatus = statusFromStats(matchStats, tournament?.start_date, tournament?.end_date);
 
   const filteredTeams = teams.filter((t) => t.name?.toLowerCase().includes(searchQuery.toLowerCase()));
   const totalPages = Math.ceil(filteredTeams.length / itemsPerPage) || 1;
@@ -297,7 +301,7 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
           <div className="w-full md:flex-1 min-w-0">
             <div className="flex items-center gap-2 min-w-0">
               <h1 className="text-lg font-bold text-slate-900 truncate">{tournament.name}</h1>
-              {isCancelled && <span className={`text-[10px] font-bold px-2 py-1 rounded-md shrink-0 ${CANCELLED_BADGE}`}>CANCELLED</span>}
+              <span className={`text-[10px] font-bold px-2 py-1 rounded-md shrink-0 ${isCancelled ? CANCELLED_BADGE : TOURNAMENT_STATUS_BADGE[lifecycleStatus]}`}>{isCancelled ? 'CANCELLED' : lifecycleStatus}</span>
             </div>
             {isCancelled && (
               <p className="text-xs text-amber-800 mt-1 break-words">

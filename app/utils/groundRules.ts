@@ -1,7 +1,7 @@
 // Shared validation for Create / Edit Ground (name, location, sanity ranges, duplicates).
 
 export const GROUND_TEXT_MAX = 100;
-export const BOUNDARY_HARD_MAX = 200; // metres — anything above is impossible
+export const BOUNDARY_HARD_MAX = 100; // metres — anything above is not allowed
 export const BOUNDARY_TYPICAL_MIN = 40;
 export const BOUNDARY_TYPICAL_MAX = 100;
 export const CAPACITY_TYPICAL_MIN = 50;
