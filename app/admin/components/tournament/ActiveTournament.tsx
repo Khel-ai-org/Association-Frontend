@@ -8,7 +8,7 @@ import stadiumImage from '../../../../public/stadium.png';
 import { ChevronLeft, ChevronRight, PlusSquare, Edit3, CalendarDays, Trash2, Ban } from 'lucide-react';
 import CreateTournamentModal from './CreateTournamentModal';
 import EditTournamentModal from './EditTournamentModal';
-import { tournamentProgress, tournamentStart, tournamentEnd, getTournamentLifecycleStatus, TOURNAMENT_STATUS_BADGE, isTournamentCancelled, CANCELLED_BADGE, formatTournamentDateRange } from '../../utils/tournamentStatus';
+import { tournamentMatchStats, progressFromStats, statusFromStats, type TournamentMatchStats, tournamentStart, tournamentEnd, TOURNAMENT_STATUS_BADGE, isTournamentCancelled, CANCELLED_BADGE, formatTournamentDateRange } from '../../utils/tournamentStatus';
 import MatchTypeFilter from './MatchTypeFilter';
 import TournamentWinner from './TournamentWinner';
 import StatusModal from '@/app/components/auth/StatusModal';
@@ -32,6 +32,8 @@ interface Tournament {
 export default function ActiveTournaments() {
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [loading, setLoading] = useState(true);
+  // Completed / total fixtures per tournament id, loaded after the list.
+  const [matchStats, setMatchStats] = useState<Record<string, TournamentMatchStats>>({});
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [editTournamentId, setEditTournamentId] = useState<string | null>(null);
   // Tournaments whose winner is already declared can't be edited any more.
@@ -124,6 +126,28 @@ export default function ActiveTournaments() {
   useEffect(() => {
     fetchTournaments();
   }, [fetchTournaments]);
+
+  useEffect(() => {
+    if (tournaments.length === 0) return;
+    let cancelled = false;
+    (async () => {
+      const entries = await Promise.all(
+        tournaments.map(async (t) => {
+          try {
+            const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${t.id}/matches`, { credentials: 'include' });
+            if (!res.ok) return null;
+            const data = await res.json();
+            const fixtures: any[] = Array.isArray(data) ? data : data?.matches || [];
+            return [t.id, tournamentMatchStats(fixtures)] as const;
+          } catch {
+            return null;
+          }
+        })
+      );
+      if (!cancelled) setMatchStats(Object.fromEntries(entries.filter((e): e is NonNullable<typeof e> => !!e)));
+    })();
+    return () => { cancelled = true; };
+  }, [tournaments]);
 
   // Filter Logic
   const filteredTournaments = useMemo(() => {
@@ -220,7 +244,6 @@ export default function ActiveTournaments() {
     if (currentPage > 1 && currentPage > totalPages) setCurrentPage(Math.max(1, totalPages));
   }, [currentPage, totalPages]);
 
-  const getProgress = (startStr: string, endStr: string) => tournamentProgress(startStr, endStr);
 
   if (loading) {
     return (
@@ -277,10 +300,11 @@ export default function ActiveTournaments() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         {currentItems.length > 0 ? (
           currentItems.map((t) => {
-            const lifecycleStatus = getTournamentLifecycleStatus(t.start_date, t.end_date);
+            const stats = matchStats[t.id];
+            const lifecycleStatus = statusFromStats(stats, t.start_date, t.end_date);
             const isCancelled = isTournamentCancelled(t.status);
             const isLive = lifecycleStatus === 'LIVE' && !isCancelled;
-            const progress = getProgress(t.start_date, t.end_date);
+            const progress = progressFromStats(stats, t.start_date, t.end_date);
 
             return (
               <Link
@@ -363,6 +387,11 @@ export default function ActiveTournaments() {
                         <UsersIcon />
                         <span>{t.team_count || 0} Teams</span>
                       </div>
+                      {stats && stats.total > 0 && (
+                        <span className="font-semibold text-slate-700" title="Completed matches / total matches">
+                          {stats.done}/{stats.total} Matches
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-2">

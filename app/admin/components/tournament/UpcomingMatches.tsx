@@ -1,13 +1,13 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Search, ChevronLeft, ChevronRight, Users, FileSpreadsheet, CalendarClock, CalendarDays, X, ExternalLink } from 'lucide-react';
+import { Search, ChevronLeft, ChevronRight, Users, FileSpreadsheet, CalendarClock, CalendarDays, X, ExternalLink, ChevronDown, Check } from 'lucide-react';
 import { Fixture, Ground } from '../../types/tournament';
 import ScheduleMatchModal from './ScheduleMatchModal';
 import TournamentWinner from './TournamentWinner';
-import { tournamentProgress, getTournamentLifecycleStatus, TOURNAMENT_STATUS_BADGE, isTournamentCancelled, CANCELLED_BADGE, formatTournamentDateRange } from '../../utils/tournamentStatus';
+import { progressFromStats, statusFromStats, tournamentMatchStats, TOURNAMENT_STATUS_BADGE, isTournamentCancelled, CANCELLED_BADGE, formatTournamentDateRange } from '../../utils/tournamentStatus';
 
 interface TournamentDetails {
   id: string;
@@ -83,6 +83,21 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
   const router = useRouter();
   const [tournament, setTournament] = useState<TournamentDetails | null>(null);
   const [activeFilter, setActiveFilter] = useState('All');
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!filterOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (filterRef.current && !filterRef.current.contains(e.target as Node)) setFilterOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setFilterOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [filterOpen]);
   const [searchQuery, setSearchQuery] = useState("");
   // Day-wise filter: a plain "YYYY-MM-DD" (empty = all days).
   const [dayFilter, setDayFilter] = useState('');
@@ -124,7 +139,9 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
   }, [tournamentId]);
 
   // --- Progress Calculation ---
-  const calculateProgress = () => tournamentProgress(tournament?.start_date, tournament?.end_date);
+  const matchStats = useMemo(() => tournamentMatchStats(fixtures), [fixtures]);
+  const calculateProgress = () => progressFromStats(matchStats, tournament?.start_date, tournament?.end_date);
+  const lifecycleStatus = statusFromStats(matchStats, tournament?.start_date, tournament?.end_date);
 
   // --- Fetch scoring-API fixtures (new) ---
   const fetchFixtures = async (id: string) => {
@@ -304,8 +321,8 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
           <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
             <div className="flex items-center gap-2 shrink-0">
               <h1 className="text-lg font-bold text-slate-900 break-words">{tournament.name}</h1>
-              <span className={`text-[10px] font-bold px-2 py-1 rounded-md shrink-0 ${tournamentCancelled ? CANCELLED_BADGE : TOURNAMENT_STATUS_BADGE[getTournamentLifecycleStatus(tournament.start_date, tournament.end_date)]}`}>
-                {tournamentCancelled ? 'CANCELLED' : getTournamentLifecycleStatus(tournament.start_date, tournament.end_date)}
+              <span className={`text-[10px] font-bold px-2 py-1 rounded-md shrink-0 ${tournamentCancelled ? CANCELLED_BADGE : TOURNAMENT_STATUS_BADGE[lifecycleStatus]}`}>
+                {tournamentCancelled ? 'CANCELLED' : lifecycleStatus}
               </span>
             </div>
             {tournament.match_type && (
@@ -386,20 +403,33 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
               )}
             </div>
 
-            <div className="flex bg-slate-50 rounded-xl border border-slate-100 p-1 w-full md:w-auto md:ml-auto max-w-full shrink-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {filters.map((filter) => (
-                <button
-                  key={filter}
-                  onClick={() => { setActiveFilter(filter); setCurrentPage(1); }}
-                  className={`flex-1 md:flex-none shrink-0 whitespace-nowrap px-3 sm:px-4 py-1.5 text-xs sm:text-sm font-medium transition-all rounded-lg ${
-                    activeFilter === filter
-                      ? 'bg-white shadow-sm text-slate-700 border border-slate-100'
-                      : 'text-slate-700 hover:text-slate-600'
-                  }`}
-                >
-                  {filter}
-                </button>
-              ))}
+            <div ref={filterRef} className="relative w-full md:w-44 md:ml-auto shrink-0">
+              <button
+                type="button"
+                aria-haspopup="listbox"
+                aria-expanded={filterOpen}
+                onClick={() => setFilterOpen((o) => !o)}
+                className="w-full flex items-center justify-between gap-2 px-3 py-2 text-sm text-gray-700 bg-slate-50 border border-slate-100 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none cursor-pointer"
+              >
+                <span className="truncate">Status: <span className="font-semibold">{activeFilter}</span></span>
+                <ChevronDown className={`w-4 h-4 text-slate-500 shrink-0 transition-transform ${filterOpen ? 'rotate-180' : ''}`} />
+              </button>
+              {filterOpen && (
+                <ul role="listbox" className="absolute right-0 top-full mt-2 w-full min-w-[10rem] bg-white border border-slate-100 rounded-xl shadow-xl z-30 py-1 max-h-64 overflow-y-auto">
+                  {filters.map((filter) => (
+                    <li
+                      key={filter}
+                      role="option"
+                      aria-selected={activeFilter === filter}
+                      onClick={() => { setActiveFilter(filter); setCurrentPage(1); setFilterOpen(false); }}
+                      className={`flex items-center justify-between px-4 py-2.5 text-sm cursor-pointer transition-colors hover:bg-slate-50 ${activeFilter === filter ? 'font-semibold text-slate-900' : 'text-gray-700'}`}
+                    >
+                      {filter}
+                      {activeFilter === filter && <Check className="w-4 h-4 text-blue-600" />}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
         </div>
 

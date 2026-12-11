@@ -1,7 +1,7 @@
 "use client"
 import React, { useState, useEffect } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Users, Shield, RefreshCw, UserPlus, Search, Edit3 } from 'lucide-react'
+import { Users, Shield, RefreshCw, UserPlus, Search, Edit3, Trash2, ArrowLeftRight } from 'lucide-react'
 import StatusModal from '@/app/components/auth/StatusModal'
 import PhoneInput, { parsePhoneNumber, isValidPhoneNumber } from 'react-phone-number-input'
 import 'react-phone-number-input/style.css'
@@ -142,6 +142,24 @@ const ActivePlayers = () => {
     setCurrentPage(1);
   };
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
+  // "Manage" dropdown (fixed-position so the table's scroll container can't clip it).
+  const [manageMenu, setManageMenu] = useState<{ player: Player; top: number; right: number } | null>(null);
+  // Player waiting for the delete confirmation.
+  const [deleteTarget, setDeleteTarget] = useState<Player | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    if (!manageMenu) return;
+    const close = () => setManageMenu(null);
+    window.addEventListener('click', close);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    return () => {
+      window.removeEventListener('click', close);
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+    };
+  }, [manageMenu]);
 
   // API Data States
   const [playersData, setPlayersData] = useState<Player[]>([]);
@@ -850,6 +868,40 @@ const ActivePlayers = () => {
     }
   };
 
+  // DELETE /kca/players/:id — soft-deletes the player.
+  const handleDeletePlayer = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/kca/players/${deleteTarget.id}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      if (res.ok) {
+        setDeleteTarget(null);
+        refreshAfterAction();
+        setSuccessInfo({ title: 'Player Deleted', message: 'The player has been deleted successfully.' });
+      } else {
+        const message = await apiErrorMessage(res, 'Could not delete the player. Please try again.');
+        setDeleteTarget(null);
+        setErrorInfo({ title: 'Could not delete player', message });
+      }
+    } catch (error) {
+      log.warn('delete network/unexpected error', error);
+      setDeleteTarget(null);
+      setErrorInfo({ title: 'Could not delete player', message: 'Could not reach the server. Please check your internet connection and try again.' });
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const openManageAction = (player: Player, modal: 'season' | 'guest' | 'transfer') => {
+    setManageMenu(null);
+    setSelectedPlayer(player);
+    if (activeSeasons.length > 0) setSelectedSeason(activeSeasons[0].id);
+    setActiveModal(modal);
+  };
+
   const guestPercent = dashboardStats.totalPlayers > 0
     ? Math.round((dashboardStats.guest / dashboardStats.totalPlayers) * 100)
     : 0;
@@ -987,45 +1039,33 @@ const ActivePlayers = () => {
 
                     {/* Actions column */}
                     <td className="py-4 px-6 text-right" onClick={(e) => e.stopPropagation()}>
-                      <div className="flex items-center justify-end gap-3 text-xs font-semibold">
+                      <div className="flex items-center justify-end gap-2.5">
                         <button
                           onClick={() => openEdit(player)}
-                          className="p-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors flex items-center justify-center"
+                          className="w-9 h-9 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors flex items-center justify-center cursor-pointer"
                           title="Edit Player"
+                          aria-label="Edit player"
                         >
-                          <Edit3 className="w-3.5 h-3.5" />
+                          <Edit3 className="w-4 h-4" />
                         </button>
                         <button
-                          onClick={() => {
-                            setSelectedPlayer(player);
-                            if (activeSeasons.length > 0) setSelectedSeason(activeSeasons[0].id);
-                            setActiveModal('season');
-                          }}
-                          className="text-[#4B70C3] hover:underline"
+                          onClick={() => setDeleteTarget(player)}
+                          className="w-9 h-9 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg transition-colors flex items-center justify-center cursor-pointer"
+                          title="Delete Player"
+                          aria-label="Delete player"
                         >
-                          Season Renewal
+                          <Trash2 className="w-4 h-4" />
                         </button>
-                        <span className="text-gray-200">|</span>
                         <button
-                          onClick={() => {
-                            setSelectedPlayer(player);
-                            if (activeSeasons.length > 0) setSelectedSeason(activeSeasons[0].id);
-                            setActiveModal('guest');
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (manageMenu?.player.id === player.id) { setManageMenu(null); return; }
+                            const r = e.currentTarget.getBoundingClientRect();
+                            setManageMenu({ player, top: r.bottom + 6, right: window.innerWidth - r.right });
                           }}
-                          className="text-[#4B70C3] hover:underline"
+                          className="px-4 h-9 bg-white border border-gray-200 hover:bg-gray-50 text-gray-900 rounded-lg text-sm font-semibold transition-colors cursor-pointer"
                         >
-                          Make Guest Player
-                        </button>
-                        <span className="text-gray-200">|</span>
-                        <button
-                          onClick={() => {
-                            setSelectedPlayer(player);
-                            if (activeSeasons.length > 0) setSelectedSeason(activeSeasons[0].id);
-                            setActiveModal('transfer');
-                          }}
-                          className="text-[#4B70C3] hover:underline"
-                        >
-                          Inter Club Transfer
+                          Manage
                         </button>
                       </div>
                     </td>
@@ -1868,6 +1908,64 @@ const ActivePlayers = () => {
             <button onClick={handleEditSubmit} disabled={editSubmitting} className="w-full py-4 bg-black text-white rounded-xl font-bold text-sm hover:bg-[#3b5da8] transition-colors disabled:opacity-50">
               {editSubmitting ? "Updating..." : "Done"}
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Manage dropdown */}
+      {manageMenu && (
+        <div
+          className="fixed z-50 w-[300px] rounded-2xl bg-white p-3 shadow-2xl border border-gray-100 space-y-2"
+          style={{ top: manageMenu.top, right: manageMenu.right }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {([
+            { key: 'season', icon: <RefreshCw className="w-4 h-4 text-blue-600" />, title: 'Season Renewal', sub: 'Renew for the next season' },
+            { key: 'guest', icon: <UserPlus className="w-4 h-4 text-blue-600" />, title: 'Make Guest Player', sub: 'Mark as a guest player' },
+            { key: 'transfer', icon: <ArrowLeftRight className="w-4 h-4 text-blue-600" />, title: 'Inter Club Transfer', sub: 'Move to another club' },
+          ] as const).map((item) => (
+            <button
+              key={item.key}
+              onClick={() => openManageAction(manageMenu.player, item.key)}
+              className="w-full flex items-center gap-3 rounded-xl border border-gray-100 px-4 py-3 text-left hover:bg-gray-50 transition-colors cursor-pointer"
+            >
+              {item.icon}
+              <span>
+                <span className="block text-sm font-bold text-gray-900">{item.title}</span>
+                <span className="block text-xs text-gray-500">{item.sub}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Delete confirmation */}
+      {deleteTarget && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+          <div className="bg-white w-full max-w-[400px] rounded-3xl p-7 text-center shadow-xl">
+            <div className="w-12 h-12 rounded-full bg-red-50 text-red-600 flex items-center justify-center mx-auto mb-4">
+              <Trash2 className="w-5 h-5" />
+            </div>
+            <h2 className="text-xl font-bold text-gray-900 mb-2">Delete Player?</h2>
+            <p className="text-sm text-gray-500 mb-6">
+              {`${deleteTarget.firstName || ''} ${deleteTarget.lastName || ''}`.trim() || deleteTarget.name || 'This player'} will be removed from the players list.
+            </p>
+            <div className="flex gap-3">
+              <button
+                onClick={() => setDeleteTarget(null)}
+                disabled={deleting}
+                className="flex-1 py-3 rounded-xl border border-gray-200 text-sm font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleDeletePlayer}
+                disabled={deleting}
+                className="flex-1 py-3 rounded-xl bg-red-600 text-white text-sm font-semibold hover:bg-red-700 cursor-pointer disabled:opacity-50"
+              >
+                {deleting ? 'Deleting...' : 'Delete'}
+              </button>
+            </div>
           </div>
         </div>
       )}

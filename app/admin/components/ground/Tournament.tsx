@@ -5,7 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Search, ChevronLeft, ChevronRight, Users, CalendarDays } from 'lucide-react';
 import stadiumImage from '../../../../public/stadium.png'; // Ensure this path is correct
-import { tournamentProgress, tournamentStart, tournamentEnd, getTournamentLifecycleStatus, TOURNAMENT_STATUS_BADGE, isTournamentCancelled, CANCELLED_BADGE, formatTournamentDateRange } from '../../utils/tournamentStatus';
+import { tournamentMatchStats, progressFromStats, statusFromStats, type TournamentMatchStats, tournamentStart, tournamentEnd, TOURNAMENT_STATUS_BADGE, isTournamentCancelled, CANCELLED_BADGE, formatTournamentDateRange } from '../../utils/tournamentStatus';
 import MatchTypeFilter from '../tournament/MatchTypeFilter';
 import TournamentWinner from '../tournament/TournamentWinner';
 
@@ -34,6 +34,8 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
   const [matchTypeFilter, setMatchTypeFilter] = useState<string>('All');
   const [currentPage, setCurrentPage] = useState(1);
   const [loadError, setLoadError] = useState('');
+  // Completed / total fixtures per tournament id, loaded after the list.
+  const [matchStats, setMatchStats] = useState<Record<string, TournamentMatchStats>>({});
 
   const itemsPerPage = 12; // 3 rows * 4 columns
 
@@ -106,6 +108,28 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
     fetchTournaments();
   }, [groundId]);
 
+  useEffect(() => {
+    if (tournaments.length === 0) return;
+    let cancelled = false;
+    (async () => {
+      const entries = await Promise.all(
+        tournaments.map(async (t) => {
+          try {
+            const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${t.id}/matches`, { credentials: 'include' });
+            if (!res.ok) return null;
+            const data = await res.json();
+            const fixtures: any[] = Array.isArray(data) ? data : data?.matches || [];
+            return [t.id, tournamentMatchStats(fixtures)] as const;
+          } catch {
+            return null;
+          }
+        })
+      );
+      if (!cancelled) setMatchStats(Object.fromEntries(entries.filter((e): e is NonNullable<typeof e> => !!e)));
+    })();
+    return () => { cancelled = true; };
+  }, [tournaments]);
+
   // Search filter
   const filtered = useMemo(() => {
     return tournaments.filter(t =>
@@ -121,7 +145,6 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
     currentPage * itemsPerPage
   );
 
-  const getProgress = (startStr: string, endStr: string) => tournamentProgress(startStr, endStr);
 
   return (
     <div className="w-full space-y-6">
@@ -160,10 +183,11 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
             </div>
           ) : currentItems.length > 0 ? (
             currentItems.map((t) => {
-              const lifecycleStatus = getTournamentLifecycleStatus(t.start_date, t.end_date);
+              const stats = matchStats[t.id];
+              const lifecycleStatus = statusFromStats(stats, t.start_date, t.end_date);
               const isCancelled = isTournamentCancelled(t.status);
               const isLive = lifecycleStatus === 'LIVE' && !isCancelled;
-              const progress = getProgress(t.start_date, t.end_date);
+              const progress = progressFromStats(stats, t.start_date, t.end_date);
 
               return (
                 <Link
@@ -202,6 +226,11 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
                           <UsersIcon />
                           <span>{t.team_count || 0} Teams</span>
                         </div>
+                        {stats && stats.total > 0 && (
+                          <span className="font-semibold text-slate-700" title="Completed matches / total matches">
+                            {stats.done}/{stats.total} Matches
+                          </span>
+                        )}
                       </div>
 
                       <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-2">

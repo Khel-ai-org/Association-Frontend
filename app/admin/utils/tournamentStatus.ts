@@ -42,6 +42,41 @@ export function tournamentProgress(startDate?: string | null, endDate?: string |
   return Math.round(((now - start) / (end - start)) * 100);
 }
 
+const COMPLETED_MATCH_STATUSES = new Set(['completed', 'finished', 'result', 'ended']);
+const LIVE_MATCH_STATUSES = new Set(['in_progress', 'live']);
+
+export interface TournamentMatchStats { done: number; total: number; live: number }
+
+// Counts finished / in-progress matches from a tournament's fixtures (each fixture's nested `match.status`).
+export function tournamentMatchStats(fixtures: { match?: { status?: string | null } | null }[] | null | undefined): TournamentMatchStats {
+  const list = fixtures ?? [];
+  const st = (f: { match?: { status?: string | null } | null }) => String(f?.match?.status ?? '').trim().toLowerCase();
+  return {
+    total: list.length,
+    done: list.filter((f) => COMPLETED_MATCH_STATUSES.has(st(f))).length,
+    live: list.filter((f) => LIVE_MATCH_STATUSES.has(st(f))).length,
+  };
+}
+
+// Progress shown on tournament cards/headers: 70% matches completed + 30% dates elapsed.
+// Falls back to date progress alone while no fixtures exist.
+export function progressFromStats(stats: TournamentMatchStats | null | undefined, startDate?: string | null, endDate?: string | null): number {
+  const dateProgress = tournamentProgress(startDate, endDate);
+  if (!stats || stats.total === 0) return dateProgress;
+  return Math.round((stats.done / stats.total) * 100 * 0.7 + dateProgress * 0.3);
+}
+
+// Status from matches AND dates. Every match finished -> COMPLETED; a match in progress (or some already
+// played before the start date) -> LIVE; otherwise the dates decide. Cancelled is handled separately.
+export function statusFromStats(stats: TournamentMatchStats | null | undefined, startDate?: string | null, endDate?: string | null): TournamentLifecycleStatus {
+  const byDate = getTournamentLifecycleStatus(startDate, endDate);
+  if (!stats || stats.total === 0) return byDate;
+  if (stats.done === stats.total) return 'COMPLETED';
+  if (stats.live > 0) return 'LIVE';
+  if (stats.done > 0 && byDate === 'UPCOMING') return 'LIVE';
+  return byDate;
+}
+
 // Cancelled is an explicit status set by an admin (with a reason); it overrides the date-based lifecycle.
 export const isTournamentCancelled = (status?: string | null): boolean => String(status ?? '').toLowerCase() === 'cancelled';
 export const CANCELLED_BADGE = 'bg-amber-600 text-white';

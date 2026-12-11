@@ -9,7 +9,7 @@ export const boundaryError = (raw: string): string => {
   if (!/^\d+(\.\d+)?$/.test(v)) return 'Enter a valid number (e.g. 62.5)';
   if (!/^\d+(\.\d{1,2})?$/.test(v)) return 'Use at most 2 decimal places';
   if (Number(v) <= 0) return 'Enter a number greater than 0';
-  if (Number(v) > 200) return 'Boundary cannot be more than 200 m';
+  if (Number(v) > 100) return 'Boundary cannot be more than 100 m';
   return '';
 };
 
