@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarDays } from "lucide-react";
-import { tournamentProgress, getTournamentLifecycleStatus, TOURNAMENT_STATUS_BADGE, formatTournamentDateRange } from "../../utils/tournamentStatus";
+import { tournamentMatchStats, progressFromStats, statusFromStats, type TournamentMatchStats, TOURNAMENT_STATUS_BADGE, formatTournamentDateRange } from "../../utils/tournamentStatus";
 
 interface Tournament {
   id: string;
@@ -15,6 +15,7 @@ interface Tournament {
 export default function TournamentDetails() {
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [loading, setLoading] = useState(true);
+  const [matchStats, setMatchStats] = useState<Record<string, TournamentMatchStats>>({});
   const router = useRouter();
 
   // Opens the tournament's matches page if it has any fixtures, otherwise its teams page.
@@ -64,7 +65,28 @@ export default function TournamentDetails() {
   fetchTournaments();
 }, []);
 
-  const calculateProgress = (start: string, end: string) => tournamentProgress(start, end);
+  // Each tournament's fixtures, so progress and status reflect matches finished and not only the dates.
+  useEffect(() => {
+    if (tournaments.length === 0) return;
+    let cancelled = false;
+    (async () => {
+      const entries = await Promise.all(
+        tournaments.map(async (t) => {
+          try {
+            const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${t.id}/matches`, { credentials: 'include' });
+            if (!res.ok) return null;
+            const data = await res.json();
+            const fixtures: any[] = Array.isArray(data) ? data : data?.matches || [];
+            return [t.id, tournamentMatchStats(fixtures)] as const;
+          } catch {
+            return null;
+          }
+        })
+      );
+      if (!cancelled) setMatchStats(Object.fromEntries(entries.filter((e): e is NonNullable<typeof e> => !!e)));
+    })();
+    return () => { cancelled = true; };
+  }, [tournaments]);
 
   const styleConfig = [
     { color: "bg-[#AAB5FF]", bg: "bg-indigo-100" },
@@ -87,9 +109,10 @@ export default function TournamentDetails() {
       <div className="space-y-4 overflow-y-auto h-[250px] pr-2 no-scrollbar snap-y snap-mandatory scroll-smooth">
         {tournaments.length > 0 ? (
           tournaments.map((t, index) => {
-            const progress = calculateProgress(t.start_date, t.end_date);
+            const stats = matchStats[t.id];
+            const progress = progressFromStats(stats, t.start_date, t.end_date);
             const styles = styleConfig[index % styleConfig.length];
-            const lifecycleStatus = getTournamentLifecycleStatus(t.start_date, t.end_date);
+            const lifecycleStatus = statusFromStats(stats, t.start_date, t.end_date);
 
             return (
               <div
