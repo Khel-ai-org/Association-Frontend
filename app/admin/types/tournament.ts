@@ -73,7 +73,8 @@ export interface Fixture {
   round_number?: number;
   match_number: number;
   scheduled_date: string | null;
-  venue: string | null; // ground id — set at generation (round-robin) or via the schedule action
+  venue: string | null; // ground name (older records: ground id) — set at generation (round-robin) or via the schedule action
+  venue_id?: string | null; // ground id
   home_team: FixtureTeam | null;
   away_team: FixtureTeam | null;
   group: FixtureGroup | null;

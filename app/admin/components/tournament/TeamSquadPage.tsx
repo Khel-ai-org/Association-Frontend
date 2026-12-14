@@ -208,9 +208,10 @@ export default function TeamSquadPage({ tournamentId, teamId }: TeamSquadPagePro
   const [handFilter, setHandFilter] = useState('');
   const [bowlingFilter, setBowlingFilter] = useState('');
 
-  // Master player list for the "Player Name" dropdown.
-  useEffect(() => {
-    const load = async () => {
+  // Players for the "Player Name" dropdown: only those not already in any team of THIS tournament
+  // (GET /teams/available-players?tournamentId=...). This team's own saved players are re-added per row below.
+  const loadAvailablePlayers = useCallback(async () => {
+    {
       try {
         // The API may cap `limit` below what we ask for, so keep requesting pages
         // until one comes back with nothing new — otherwise only the first page
@@ -219,7 +220,7 @@ export default function TeamSquadPage({ tournamentId, teamId }: TeamSquadPagePro
         const list: any[] = [];
         const seen = new Set<string>();
         for (let page = 1; page <= 100; page++) {
-          const res = await fetch(`${SCORING_API}/api/v1/kca/players?page=${page}&limit=${PAGE}`, { headers: HEADERS, credentials: 'include' });
+          const res = await fetch(`${SCORING_API}/api/v1/teams/available-players?tournamentId=${encodeURIComponent(tournamentId)}&page=${page}&limit=${PAGE}`, { headers: HEADERS, credentials: 'include' });
           if (!res.ok) break;
           const data = await res.json();
           const batch: any[] = Array.isArray(data) ? data : data?.players || data?.data || data?.items || [];
@@ -241,9 +242,12 @@ export default function TeamSquadPage({ tournamentId, teamId }: TeamSquadPagePro
       } catch (err) {
         console.error('Error fetching players:', err);
       }
-    };
-    load();
-  }, []);
+    }
+  }, [tournamentId]);
+
+  useEffect(() => {
+    loadAvailablePlayers();
+  }, [loadAvailablePlayers]);
 
   // Squad already saved for this team (shown after a PUT too) — loaded only
   // from GET /teams/template/{team name}.
@@ -400,6 +404,8 @@ export default function TeamSquadPage({ tournamentId, teamId }: TeamSquadPagePro
       }
       // Reload what the server actually saved.
       await fetchSavedSquad(teamName);
+      // Players just added/removed change who is still available in this tournament.
+      await loadAvailablePlayers();
       setShowSuccess(true);
     } catch (err) {
       console.error('Error saving squad:', err);

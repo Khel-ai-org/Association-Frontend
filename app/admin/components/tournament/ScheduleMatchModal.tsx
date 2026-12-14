@@ -111,6 +111,7 @@ export default function ScheduleMatchModal({
       isOpen={showSuccess}
       onClose={() => setShowSuccess(false)}
       type="success"
+      zIndexClass="z-[200]"
       title={wasEdit ? 'Schedule Updated' : 'Match Scheduled'}
       message={wasEdit ? 'The match schedule has been updated' : 'The Match Has been Scheduled for the Tournament'}
     />
@@ -121,6 +122,7 @@ export default function ScheduleMatchModal({
       isOpen={!!clashPopup}
       onClose={() => setClashPopup('')}
       type="error"
+      zIndexClass="z-[200]"
       title="Ground Already Booked"
       message={clashPopup}
     />
@@ -218,10 +220,18 @@ export default function ScheduleMatchModal({
       setSubmitting(true);
       try {
         const base = process.env.NEXT_PUBLIC_Backend_URL;
-        const listRes = await fetch(`${base}/api/v1/tournaments?per_page=100`, { credentials: 'include' });
+        type TournamentLite = { id: string; name?: string; match_type?: string; test_days?: number | null };
+        const pick = (d: any): TournamentLite[] => (Array.isArray(d) ? d : d?.data || d?.tournaments || []);
+        const listRes = await fetch(`${base}/api/v1/tournaments?page=1&per_page=100`, { credentials: 'include' });
         if (listRes.ok) {
-          const list: Array<{ id: string; name?: string; match_type?: string; test_days?: number | null }> =
-            (await listRes.json())?.data || [];
+          const first = await listRes.json();
+          const list: TournamentLite[] = pick(first);
+          // Later pages too, so a clash in any tournament is caught.
+          const pages = first?.pagination?.pages || first?.pages || 1;
+          for (let pg = 2; pg <= pages; pg++) {
+            const r = await fetch(`${base}/api/v1/tournaments?page=${pg}&per_page=100`, { credentials: 'include' });
+            if (r.ok) list.push(...pick(await r.json()));
+          }
           await Promise.all(
             list
               .filter((t) => t.id !== tournamentId)
@@ -250,7 +260,13 @@ export default function ScheduleMatchModal({
         const otherDate = new Date(other.scheduled_date);
         if (isNaN(otherDate.getTime())) continue;
         const otherName = `Match ${other.match_number} (${other.home_team?.name || 'TBD'} vs ${other.away_team?.name || 'TBD'})${tournamentName ? ` of ${tournamentName}` : ''}`;
-        const sameGround = other.venue === selectedGroundId || other.venue === groundName;
+        // Compare by ground id first (venue_id), then fall back to the venue text (an id on older
+        // records, otherwise the ground name — ignoring case and extra spaces).
+        const norm = (v?: string | null) => String(v ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+        const sameGround =
+          (!!other.venue_id && other.venue_id === selectedGroundId) ||
+          other.venue === selectedGroundId ||
+          (!!norm(other.venue) && norm(other.venue) === norm(groundName));
         if (sameGround) {
           const [oStart, oEnd] = spanFor(otherDate, format, days);
           if (mineStart < oEnd && oStart < mineEnd) {

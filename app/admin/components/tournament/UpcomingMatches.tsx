@@ -42,6 +42,7 @@ interface MatchRow {
   searchText: string;
   isLinked: boolean; // true = "Already Scheduled" (match + match_id present); false = needs "Schedule Match"
   groundId?: string;
+  venueName: string; // '' when no venue is set yet
   fixture?: Fixture;
 }
 
@@ -280,7 +281,10 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
         matchType: formatMatchFormat(fixture.match?.match_type),
         searchText: `${fixture.match_number} ${team1} ${team2}`,
         isLinked,
-        groundId: fixture.venue || undefined,
+        groundId: fixture.venue_id || fixture.venue || undefined,
+        // `venue` is the ground name (older records hold the ground id) — prefer the tournament's ground by id.
+        venueName:
+          tournament?.grounds?.find((g) => g.id === (fixture.venue_id || fixture.venue))?.name || fixture.venue || '',
         fixture,
       };
     });
@@ -299,7 +303,7 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
       if (d !== 0 && !Number.isNaN(d)) return d;
       return (x.fixture?.match_number ?? 0) - (y.fixture?.match_number ?? 0);
     });
-  }, [fixtures, tournament?.end_date, tournamentCancelled]);
+  }, [fixtures, tournament?.end_date, tournament?.grounds, tournamentCancelled]);
 
   // Search & Filter Logic
   const filtered = rows.filter((r) => {
@@ -435,12 +439,12 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
 
         {/* Fixture / Match Table */}
         <div className="overflow-x-auto mb-8">
-          <table className="w-full min-w-[840px] text-sm">
+          <table className="w-full min-w-[960px] text-sm">
             <thead>
               <tr className="text-left text-[11px] uppercase tracking-wider text-slate-400 border-b border-slate-100">
                 <th className="py-3 px-3 font-semibold">Match Details</th>
                 <th className="py-3 px-3 font-semibold">Matchup</th>
-                {/* <th className="py-3 px-3 font-semibold">Venue</th> */}
+                <th className="py-3 px-3 font-semibold">Venue</th>
                 <th className="py-3 px-3 font-semibold">Date/Time</th>
                 <th className="py-3 px-3 font-semibold">Status</th>
                 <th className="py-3 px-3 font-semibold">Action</th>
@@ -449,7 +453,7 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="py-16 text-center text-slate-400 animate-pulse">Loading matches...</td>
+                  <td colSpan={6} className="py-16 text-center text-slate-400 animate-pulse">Loading matches...</td>
                 </tr>
               ) : currentItems.length > 0 ? (
                 currentItems.map((row) => {
@@ -478,11 +482,11 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
                           <span className="font-medium text-slate-700 text-xs">{row.team2}</span>
                         </div>
                       </td>
-                      {/* <td className="py-4 px-3">
-                        <span className="text-slate-500 text-xs">
-                          {row.groundId ? tournament?.grounds?.find((g) => g.id === row.groundId)?.name || row.groundId : '—'}
+                      <td className="py-4 px-3">
+                        <span className="text-slate-600 text-xs" title={row.venueName || undefined}>
+                          {row.venueName || '—'}
                         </span>
-                      </td> */}
+                      </td>
                       <td className="py-4 px-3 text-slate-600">{row.time}</td>
                       <td className="py-4 px-3">
                         <span className={`text-white text-[10px] px-2 py-1 rounded-md font-bold uppercase tracking-wider ${row.badgeColor}`}>
@@ -595,7 +599,7 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
                 })
               ) : (
                 <tr>
-                  <td colSpan={5} className="py-16 text-center text-slate-400 border-2 border-dashed border-slate-50 rounded-3xl">
+                  <td colSpan={6} className="py-16 text-center text-slate-400 border-2 border-dashed border-slate-50 rounded-3xl">
                     No {activeFilter === 'All' ? '' : `${activeFilter.toLowerCase()} `}matches found{dayFilter ? ` on ${new Date(`${dayFilter}T00:00`).toLocaleDateString('en-GB')}` : ''}.
                   </td>
                 </tr>
