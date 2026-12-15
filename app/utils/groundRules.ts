@@ -42,6 +42,19 @@ export const groundWarnings = (f: {
   return out;
 };
 
+// Inline "looks unusual" hints shown while typing (the same ranges groundWarnings asks to confirm on save).
+// Empty when the value is blank, invalid (the field's own error covers that) or in the usual range.
+export const boundaryHint = (raw: string | number): string => {
+  const n = Number(raw);
+  if (!String(raw ?? '').trim() || !(n > 0) || n > BOUNDARY_HARD_MAX) return '';
+  return n < BOUNDARY_TYPICAL_MIN ? `Looks unusually small (typical: ${BOUNDARY_TYPICAL_MIN}–${BOUNDARY_TYPICAL_MAX} m)` : '';
+};
+export const capacityHint = (raw: string | number): string => {
+  const n = Number(raw);
+  if (!String(raw ?? '').trim() || !(n > 0)) return '';
+  return n < CAPACITY_TYPICAL_MIN ? `Looks unusually small (under ${CAPACITY_TYPICAL_MIN})` : '';
+};
+
 type GroundLike = { id: string; name: string; location: string };
 
 // exact = same name AND same location (blocked); nameOnly = same name, different location (warn).
