@@ -15,9 +15,11 @@ interface StatusModalProps {
   type: "success" | "error";
   title: string;
   message: string;
+  // Stacking order; raise it when the popup must appear above another modal (default z-50).
+  zIndexClass?: string;
 }
 
-export default function StatusModal({ isOpen, onClose, type, title, message }: StatusModalProps) {
+export default function StatusModal({ isOpen, onClose, type, title, message, zIndexClass = "z-50" }: StatusModalProps) {
   // Keep the latest onClose without restarting the timer when the parent re-renders.
   const onCloseRef = useRef(onClose);
   useEffect(() => {
@@ -47,7 +49,7 @@ export default function StatusModal({ isOpen, onClose, type, title, message }: S
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm p-4">
+    <div className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-black/30 backdrop-blur-sm p-4`}>
       <div className="bg-white rounded-2xl shadow-xl p-6 w-full max-w-sm relative animate-in fade-in zoom-in duration-200">
         <button 
           onClick={onClose}

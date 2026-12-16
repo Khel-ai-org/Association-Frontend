@@ -28,7 +28,7 @@ import {
   Users
 } from "lucide-react";
 import { friendlyError } from "../../utils/friendlyError";
-import { decisionLabel } from "../../utils/appealDecision";
+import { drsReviewOutcome } from "../../utils/appealDecision";
 
 interface UserData {
   name: string;
@@ -81,12 +81,12 @@ function FilterDropdown({
   );
 }
 
-// Exactly the backend's three decisions; "Overturned" is shown as "Lost".
+// Exactly the backend's three review decisions, shown as stored.
 const DECISION_OPTIONS = [
   { value: '', label: 'All Decisions' },
   { value: "Umpire's Call", label: "Umpire's Call" },
   { value: 'Retained', label: 'Retained' },
-  { value: 'Overturned', label: decisionLabel('Overturned') },
+  { value: 'Overturned', label: 'Overturned' },
 ];
 const DRS_OPTIONS = [
   { value: '', label: 'All DRS' },
@@ -148,7 +148,7 @@ const umpireReportStats = (u: any) => {
     undisputed: num(td.undisputed_decisions),
     signals: [
       { label: "Retained", value: retained, bar: "bg-emerald-500", text: "text-white", dot: "bg-emerald-500" },
-      { label: decisionLabel("Overturned"), value: overturned, bar: "bg-red-500", text: "text-white", dot: "bg-red-500" },
+      { label: "Overturned", value: overturned, bar: "bg-red-500", text: "text-white", dot: "bg-red-500" },
       { label: "Umpire's Call", value: umpiresCall, bar: "bg-blue-500", text: "text-white", dot: "bg-blue-500" },
       { label: "Undisputed", value: undisputed, bar: "bg-slate-200", text: "text-slate-600", dot: "bg-slate-400" },
     ],
@@ -572,6 +572,16 @@ export default function AppealAnalysisPage() {
     }
   };
 
+  // Final Decision is the backend's `final_decision` (e.g. "Out" / "Not Out"); the review outcome
+  // (`decision`: Retained / Overturned / Umpire's Call) follows it after a "·", e.g. "Out · Retained".
+  const finalDecisionText = (item: any): string =>
+    [item.final_decision, item.decision].map((v) => String(v ?? "").trim()).filter(Boolean).join(" · ");
+  const finalDecisionTone = (item: any) => {
+    const v = String(item.final_decision ?? "").trim().toLowerCase();
+    if (!v) return "slate";
+    return /^not[\s_-]*out$/.test(v) ? "green" : "red";
+  };
+
   const filteredAppeals = appeals.filter((item) => {
     const matchesMatch = matchFilter === "" || item.match_name?.toLowerCase().includes(matchFilter.toLowerCase());
     const matchesUmpire = umpireFilter === "" || item.umpire?.toLowerCase().includes(umpireFilter.toLowerCase());
@@ -643,12 +653,11 @@ export default function AppealAnalysisPage() {
 
   const renderReview = (item: any) => {
     const mr = String(item.mr_judgement || "");
+    const tone = finalDecisionTone(item);
     const decisionBox =
-      item.decision === "Overturned"
+      tone === "red"
         ? { cls: "bg-red-50 text-red-700 border-red-200", icon: <XCircle className="w-4 h-4" /> }
-        : item.decision === "Umpire's Call"
-        ? { cls: "bg-amber-50 text-amber-700 border-amber-200", icon: <CheckCircle2 className="w-4 h-4" /> }
-        : item.decision
+        : tone === "green"
         ? { cls: "bg-emerald-50 text-emerald-700 border-emerald-200", icon: <CheckCircle2 className="w-4 h-4" /> }
         : { cls: "bg-slate-50 text-slate-700 border-slate-200", icon: <Clock className="w-4 h-4" /> };
     return (
@@ -665,7 +674,7 @@ export default function AppealAnalysisPage() {
         </div>
         <div className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold ${decisionBox.cls}`}>
           {decisionBox.icon}
-          Final decision: {item.decision ? decisionLabel(item.decision) : "Pending"}
+          Final decision: {finalDecisionText(item) || "Pending"}
         </div>
       </div>
     );
@@ -673,20 +682,14 @@ export default function AppealAnalysisPage() {
 
   const renderDrs = (item: any) => (
     <span className={`${pill} ${item.drs_referred ? "bg-indigo-50 text-indigo-600" : "bg-slate-100 text-slate-600"}`}>
-      {item.drs_referred ? "Taken" : "Not Taken"}
+      {item.drs_referred ? ["Taken", drsReviewOutcome(item.decision)].filter(Boolean).join(" · ") : "Not Taken"}
     </span>
   );
 
   const renderDecision = (item: any) => {
-    const cls =
-      item.decision === "Overturned"
-        ? "bg-red-50 text-red-700"
-        : item.decision === "Umpire's Call"
-        ? "bg-amber-50 text-amber-700"
-        : item.decision
-        ? "bg-emerald-50 text-emerald-700"
-        : "bg-slate-100 text-slate-600";
-    return <span className={`${pill} ${cls}`}>{item.decision ? decisionLabel(item.decision) : "Pending"}</span>;
+    const tone = finalDecisionTone(item);
+    const cls = tone === "red" ? "bg-red-50 text-red-700" : tone === "green" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600";
+    return <span className={`${pill} ${cls}`}>{finalDecisionText(item) || "Pending"}</span>;
   };
 
   const renderOfficials = (item: any) => (

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
-import { groundTextError, groundWarnings, findDuplicateGrounds, normalizeText } from '@/app/utils/groundRules';
+import { groundTextError, groundWarnings, findDuplicateGrounds, normalizeText, boundaryHint, capacityHint } from '@/app/utils/groundRules';
 import GroundWarningModal from './GroundWarningModal';
 import { boundaryError, wholeNumberError, GROUND_NUMBER_VALIDATORS } from '@/app/utils/groundNumbers';
 import { PITCH_TYPES } from '../../utils/pitchTypes';
@@ -497,12 +497,12 @@ aria-label="Close modal"
                 <div>
                   <label className="block text-[13px] font-semibold text-slate-500 mb-1.5">Straight Boundary (m)<span className="text-red-500"> *</span></label>
                   <input type="text" placeholder="e.g. 70" className={`w-full px-4 py-3 rounded-xl border ${errors.straightBoundary ? 'border-red-500' : 'border-slate-200'} focus:border-blue-500 outline-none text-sm text-gray-500`} value={formData.straightBoundary} onChange={(e) => onNumberChange('straightBoundary', e.target.value)} />
-                  {errors.straightBoundary && <p className="text-red-500 text-xs mt-1">{errors.straightBoundary}</p>}
+                  {errors.straightBoundary ? <p className="text-red-500 text-xs mt-1">{errors.straightBoundary}</p> : boundaryHint(formData.straightBoundary) && <p className="text-amber-600 text-xs mt-1">{boundaryHint(formData.straightBoundary)}</p>}
                 </div>
                 <div>
                   <label className="block text-[13px] font-semibold text-slate-500 mb-1.5">Side Boundary (m)<span className="text-red-500"> *</span></label>
                   <input type="text" placeholder="e.g. 65" className={`w-full px-4 py-3 rounded-xl border ${errors.sideBoundary ? 'border-red-500' : 'border-slate-200'} focus:border-blue-500 outline-none text-sm text-gray-500`} value={formData.sideBoundary} onChange={(e) => onNumberChange('sideBoundary', e.target.value)} />
-                  {errors.sideBoundary && <p className="text-red-500 text-xs mt-1">{errors.sideBoundary}</p>}
+                  {errors.sideBoundary ? <p className="text-red-500 text-xs mt-1">{errors.sideBoundary}</p> : boundaryHint(formData.sideBoundary) && <p className="text-amber-600 text-xs mt-1">{boundaryHint(formData.sideBoundary)}</p>}
                 </div>
               </div>
 
@@ -515,7 +515,7 @@ aria-label="Close modal"
                 <div>
                   <label className="block text-[13px] font-semibold text-slate-500 mb-1.5">Ground Capacity<span className="text-red-500"> *</span></label>
                   <input type="text" inputMode="numeric" placeholder="e.g. 5000" className={`w-full px-4 py-3 rounded-xl border ${errors.groundCapacity ? 'border-red-500' : 'border-slate-200'} focus:border-blue-500 outline-none text-sm text-gray-500`} value={formData.groundCapacity} onChange={(e) => onNumberChange('groundCapacity', e.target.value)} />
-                  {errors.groundCapacity && <p className="text-red-500 text-xs mt-1">{errors.groundCapacity}</p>}
+                  {errors.groundCapacity ? <p className="text-red-500 text-xs mt-1">{errors.groundCapacity}</p> : capacityHint(formData.groundCapacity) && <p className="text-amber-600 text-xs mt-1">{capacityHint(formData.groundCapacity)}</p>}
                 </div>
               </div>
 

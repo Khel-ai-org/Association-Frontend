@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { groundTextError, groundWarnings, findDuplicateGrounds, normalizeText } from '@/app/utils/groundRules';
+import { groundTextError, groundWarnings, findDuplicateGrounds, normalizeText, boundaryHint, capacityHint } from '@/app/utils/groundRules';
 import GroundWarningModal from '../ground/GroundWarningModal';
 import { boundaryError, wholeNumberError, GROUND_NUMBER_VALIDATORS } from '@/app/utils/groundNumbers';
 import { PITCH_TYPES } from "../../utils/pitchTypes";
@@ -289,7 +289,7 @@ const EditGroundModal = ({
                   value={formData.straightBoundary}
                   onChange={(e) => onNumberChange('straightBoundary', e.target.value)}
                 />
-                {errors.straightBoundary && <p className="text-red-500 text-xs mt-1">{errors.straightBoundary}</p>}
+                {errors.straightBoundary ? <p className="text-red-500 text-xs mt-1">{errors.straightBoundary}</p> : boundaryHint(formData.straightBoundary) && <p className="text-amber-600 text-xs mt-1">{boundaryHint(formData.straightBoundary)}</p>}
               </div>
               <div>
                 <label className="text-xs font-semibold text-gray-500 ml-1">Ground Boundary (Side)<span className="text-red-500"> *</span></label>
@@ -298,7 +298,7 @@ const EditGroundModal = ({
                   value={formData.sideBoundary}
                   onChange={(e) => onNumberChange('sideBoundary', e.target.value)}
                 />
-                {errors.sideBoundary && <p className="text-red-500 text-xs mt-1">{errors.sideBoundary}</p>}
+                {errors.sideBoundary ? <p className="text-red-500 text-xs mt-1">{errors.sideBoundary}</p> : boundaryHint(formData.sideBoundary) && <p className="text-amber-600 text-xs mt-1">{boundaryHint(formData.sideBoundary)}</p>}
               </div>
             </div>
 
@@ -322,7 +322,7 @@ const EditGroundModal = ({
                   value={formData.groundCapacity}
                   onChange={(e) => onNumberChange('groundCapacity', e.target.value)}
                 />
-                {errors.groundCapacity && <p className="text-red-500 text-xs mt-1">{errors.groundCapacity}</p>}
+                {errors.groundCapacity ? <p className="text-red-500 text-xs mt-1">{errors.groundCapacity}</p> : capacityHint(formData.groundCapacity) && <p className="text-amber-600 text-xs mt-1">{capacityHint(formData.groundCapacity)}</p>}
               </div>
             </div>
 
