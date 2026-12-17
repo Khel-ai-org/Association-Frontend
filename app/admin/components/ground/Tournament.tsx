@@ -115,11 +115,20 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
       const entries = await Promise.all(
         tournaments.map(async (t) => {
           try {
-            const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${t.id}/matches`, { credentials: 'include' });
+            const base = `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${t.id}`;
+            const [res, teamsRes] = await Promise.all([
+              fetch(`${base}/matches`, { credentials: 'include' }),
+              fetch(`${base}/teams`, { credentials: 'include' }).catch(() => null),
+            ]);
             if (!res.ok) return null;
             const data = await res.json();
             const fixtures: any[] = Array.isArray(data) ? data : data?.matches || [];
-            return [t.id, tournamentMatchStats(fixtures)] as const;
+            let teamCount: number | undefined;
+            if (teamsRes && teamsRes.ok) {
+              const td = await teamsRes.json();
+              teamCount = (Array.isArray(td) ? td : td?.teams || []).length;
+            }
+            return [t.id, tournamentMatchStats(fixtures, teamCount)] as const;
           } catch {
             return null;
           }
@@ -135,8 +144,12 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
     return tournaments.filter(t =>
       (matchTypeFilter === 'All' || (String(t.match_type ?? '').toUpperCase() === matchTypeFilter)) &&
       t.name.toLowerCase().includes(searchQuery.toLowerCase())
-    );
-  }, [tournaments, searchQuery, matchTypeFilter]);
+    // Expired tournaments (dates over, no teams, no fixtures) go to the end; the sort is stable so the rest keep their order.
+    ).sort((a, b) => {
+      const ex = (t: Tournament) => (statusFromStats(matchStats[t.id], t.start_date, t.end_date) === 'EXPIRED' && !isTournamentCancelled(t.status) ? 1 : 0);
+      return ex(a) - ex(b);
+    });
+  }, [tournaments, searchQuery, matchTypeFilter, matchStats]);
 
   // Pagination calculation
   const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
@@ -187,13 +200,16 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
               const lifecycleStatus = statusFromStats(stats, t.start_date, t.end_date);
               const isCancelled = isTournamentCancelled(t.status);
               const isLive = lifecycleStatus === 'LIVE' && !isCancelled;
+              const isExpired = lifecycleStatus === 'EXPIRED' && !isCancelled;
               const progress = progressFromStats(stats, t.start_date, t.end_date);
 
               return (
                 <Link
                   key={t.id}
                   href={`/admin/tournament/${t.id}/teams`}
-                  className="flex flex-col border border-slate-100 transition-all rounded-xl bg-white overflow-hidden group hover:border-blue-400 hover:shadow-md active:scale-[0.98]"
+                  aria-disabled={isExpired || undefined}
+                onClick={isExpired ? (e) => e.preventDefault() : undefined}
+                className={`flex flex-col border border-slate-100 transition-all rounded-xl bg-white overflow-hidden group ${isExpired ? 'opacity-70 blur-[0.4px] grayscale cursor-not-allowed hover:border-slate-100 hover:shadow-none active:scale-100' : 'hover:border-blue-400 hover:shadow-md active:scale-[0.98]'}`}
                 >
                   <div className="relative aspect-[12/5] overflow-hidden">
                     <Image
@@ -246,18 +262,22 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
                       {/* shown whenever the final has been decided, even if the end date hasn't passed yet */}
                       {lifecycleStatus !== 'UPCOMING' && <TournamentWinner tournamentId={t.id} isSeries={t.type === 'bilateral_series'} />}
 
-                      <div className="pt-2">
-                        <div className="flex items-center justify-between text-[10px] text-slate-700 mb-1">
-                          <span>TOURNAMENT PROGRESS</span>
-                          <span className="text-emerald-600 font-bold">{progress}% Complete</span>
+                      {lifecycleStatus === 'COMPLETED' || lifecycleStatus === 'EXPIRED' ? (
+                        <div className="pt-2 text-[11px] font-semibold text-slate-500">{lifecycleStatus === 'EXPIRED' ? 'Tournament expired' : 'Tournament completed'}</div>
+                      ) : (
+                        <div className="pt-2">
+                          <div className="flex items-center justify-between text-[10px] text-slate-700 mb-1">
+                            <span>TOURNAMENT PROGRESS</span>
+                            <span className="text-emerald-600 font-bold">{progress}% Complete</span>
+                          </div>
+                          <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-emerald-500 rounded-full transition-all duration-700"
+                              style={{ width: `${progress}%` }}
+                            />
+                          </div>
                         </div>
-                        <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
-                          <div
-                            className="h-full bg-emerald-500 rounded-full transition-all duration-700"
-                            style={{ width: `${progress}%` }}
-                          />
-                        </div>
-                      </div>
+                      )}
                     </div>
                   </div>
                 </Link>

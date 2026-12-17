@@ -140,7 +140,18 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
   }, [tournamentId]);
 
   // --- Progress Calculation ---
-  const matchStats = useMemo(() => tournamentMatchStats(fixtures), [fixtures]);
+  // Teams actually added to this tournament (undefined until loaded); used for the Expired status.
+  const [teamCount, setTeamCount] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    if (!tournamentId) return;
+    let cancelled = false;
+    fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${tournamentId}/teams`, { credentials: 'include' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (!cancelled && d) setTeamCount((Array.isArray(d) ? d : d?.teams || []).length); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [tournamentId]);
+  const matchStats = useMemo(() => tournamentMatchStats(fixtures, teamCount), [fixtures, teamCount]);
   const calculateProgress = () => progressFromStats(matchStats, tournament?.start_date, tournament?.end_date);
   const lifecycleStatus = statusFromStats(matchStats, tournament?.start_date, tournament?.end_date);
 
@@ -346,8 +357,12 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
             </div>
             <div className="hidden lg:block h-8 w-[1px] bg-slate-200 shrink-0" />
             <div className="flex items-center justify-between sm:justify-start gap-2 w-full sm:w-auto lg:ml-auto border-t sm:border-t-0 border-slate-100 pt-3 sm:pt-0">
+              {lifecycleStatus === 'COMPLETED' || lifecycleStatus === 'EXPIRED' ? (
+              <span className="text-md font-bold text-slate-500">{lifecycleStatus === 'EXPIRED' ? 'Tournament expired' : 'Tournament completed'}</span>
+            ) : (<>
               <span className="text-sm font-medium text-slate-700">Tournament Progress -</span>
               <span className="text-md font-bold text-green-600">{calculateProgress()}% Complete</span>
+            </>)}
             </div>
           </div>
           {tournamentCancelled && (
