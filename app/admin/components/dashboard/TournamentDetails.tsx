@@ -1,15 +1,16 @@
  "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarDays } from "lucide-react";
-import { tournamentMatchStats, progressFromStats, statusFromStats, type TournamentMatchStats, TOURNAMENT_STATUS_BADGE, formatTournamentDateRange } from "../../utils/tournamentStatus";
+import { tournamentMatchStats, progressFromStats, statusFromStats, type TournamentMatchStats, TOURNAMENT_STATUS_BADGE, formatTournamentDateRange, isTournamentCancelled, CANCELLED_BADGE, tournamentStart, tournamentEnd } from "../../utils/tournamentStatus";
 
 interface Tournament {
   id: string;
   name: string;
   start_date: string;
   end_date: string;
+  status?: string | null;
 }
 
 export default function TournamentDetails() {
@@ -73,11 +74,20 @@ export default function TournamentDetails() {
       const entries = await Promise.all(
         tournaments.map(async (t) => {
           try {
-            const res = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${t.id}/matches`, { credentials: 'include' });
+            const base = `${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/tournaments/${t.id}`;
+            const [res, teamsRes] = await Promise.all([
+              fetch(`${base}/matches`, { credentials: 'include' }),
+              fetch(`${base}/teams`, { credentials: 'include' }).catch(() => null),
+            ]);
             if (!res.ok) return null;
             const data = await res.json();
             const fixtures: any[] = Array.isArray(data) ? data : data?.matches || [];
-            return [t.id, tournamentMatchStats(fixtures)] as const;
+            let teamCount: number | undefined;
+            if (teamsRes && teamsRes.ok) {
+              const td = await teamsRes.json();
+              teamCount = (Array.isArray(td) ? td : td?.teams || []).length;
+            }
+            return [t.id, tournamentMatchStats(fixtures, teamCount)] as const;
           } catch {
             return null;
           }
@@ -94,6 +104,22 @@ export default function TournamentDetails() {
     { color: "bg-[#96DFFF]", bg: "bg-cyan-100" },
   ];
 
+  // Order: Live -> Upcoming -> Completed -> Cancelled -> Expired.
+  const sortedTournaments = useMemo(() => {
+    const WEIGHT = { LIVE: 0, UPCOMING: 1, COMPLETED: 2, CANCELLED: 3, EXPIRED: 4 } as const;
+    const statusOf = (t: Tournament) =>
+      isTournamentCancelled(t.status) ? 'CANCELLED' : statusFromStats(matchStats[t.id], t.start_date, t.end_date);
+    const time = (d: Date | null) => d?.getTime() ?? 0;
+    return [...tournaments].sort((a, b) => {
+      const sa = statusOf(a);
+      const sb = statusOf(b);
+      if (sa !== sb) return WEIGHT[sa] - WEIGHT[sb];
+      if (sa === 'UPCOMING') return time(tournamentStart(a.start_date)) - time(tournamentStart(b.start_date)); // soonest first
+      if (sa === 'LIVE') return time(tournamentStart(b.start_date)) - time(tournamentStart(a.start_date)); // latest started first
+      return time(tournamentEnd(b.end_date)) - time(tournamentEnd(a.end_date)); // most recently ended first
+    });
+  }, [tournaments, matchStats]);
+
   if (loading)
     return (
       <div className="w-full lg:w-[350px] p-6 bg-white rounded-[24px] animate-pulse h-[350px]" />
@@ -107,37 +133,43 @@ export default function TournamentDetails() {
 
       
       <div className="space-y-4 overflow-y-auto h-[250px] pr-2 no-scrollbar snap-y snap-mandatory scroll-smooth">
-        {tournaments.length > 0 ? (
-          tournaments.map((t, index) => {
+        {sortedTournaments.length > 0 ? (
+          sortedTournaments.map((t, index) => {
             const stats = matchStats[t.id];
             const progress = progressFromStats(stats, t.start_date, t.end_date);
             const styles = styleConfig[index % styleConfig.length];
             const lifecycleStatus = statusFromStats(stats, t.start_date, t.end_date);
+            const isCancelled = isTournamentCancelled(t.status);
+            const isExpired = lifecycleStatus === 'EXPIRED' && !isCancelled;
 
             return (
               <div
                 key={t.id}
                 role="link"
-                tabIndex={0}
-                onClick={() => openTournament(t.id)}
-                onKeyDown={(e) => { if (e.key === 'Enter') openTournament(t.id); }}
-                className="snap-start pb-2 cursor-pointer rounded-lg hover:bg-slate-50 transition-colors"
+                tabIndex={isExpired ? -1 : 0}
+                aria-disabled={isExpired || undefined}
+                onClick={isExpired ? undefined : () => openTournament(t.id)}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !isExpired) openTournament(t.id); }}
+                className={`snap-start pb-2 rounded-lg transition-colors ${isExpired ? 'opacity-70 blur-[0.4px] grayscale cursor-not-allowed' : 'cursor-pointer hover:bg-slate-50'}`}
               >
                 <div className="flex justify-between items-center mb-1.5">
                   <p className="text-md font-medium text-slate-800 truncate pr-2">
                     {t.name}
                   </p>
-                  <p className="text-md font-bold text-black">{progress}%</p>
+                  {lifecycleStatus !== 'COMPLETED' && lifecycleStatus !== 'EXPIRED' && <p className="text-md font-bold text-black">{progress}%</p>}
                 </div>
                 <div className="flex items-center justify-between gap-2 mb-2">
                   <span className="flex items-center gap-1 text-[10px] text-slate-500">
                     <CalendarDays className="w-3 h-3 shrink-0" />
                     {formatTournamentDateRange(t.start_date, t.end_date)}
                   </span>
-                  <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0 ${TOURNAMENT_STATUS_BADGE[lifecycleStatus]}`}>
-                    {lifecycleStatus}
+                  <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0 ${isCancelled ? CANCELLED_BADGE : TOURNAMENT_STATUS_BADGE[lifecycleStatus]}`}>
+                    {isCancelled ? 'CANCELLED' : lifecycleStatus}
                   </span>
                 </div>
+                {lifecycleStatus === 'COMPLETED' || lifecycleStatus === 'EXPIRED' ? (
+                  <p className="text-xs font-semibold text-slate-500">{lifecycleStatus === 'EXPIRED' ? 'Tournament expired' : 'Tournament completed'}</p>
+                ) : (
                 <div className="flex gap-1">
                   {Array.from({ length: 20 }).map((_, i) => (
                     <div
@@ -148,6 +180,7 @@ export default function TournamentDetails() {
                     />
                   ))}
                 </div>
+                )}
               </div>
             );
           })

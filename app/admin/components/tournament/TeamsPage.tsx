@@ -265,7 +265,7 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
     }
   };
 
-  const matchStats = tournamentMatchStats(fixtureList);
+  const matchStats = tournamentMatchStats(fixtureList, teams.length);
   const calculateProgress = () => progressFromStats(matchStats, tournament?.start_date, tournament?.end_date);
   const lifecycleStatus = statusFromStats(matchStats, tournament?.start_date, tournament?.end_date);
 
@@ -315,8 +315,12 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
           </div>
           <div className="hidden md:block h-8 w-[1px] bg-slate-200" />
           <div className="w-full md:flex-1 flex justify-between md:justify-end items-center gap-2 border-t md:border-t-0 pt-3 md:pt-0 border-slate-100">
-            <span className="text-sm font-medium text-slate-700">Tournament Progress -</span>
-            <span className="text-md font-bold text-green-600">{calculateProgress()}% Complete</span>
+            {lifecycleStatus === 'COMPLETED' || lifecycleStatus === 'EXPIRED' ? (
+              <span className="text-md font-bold text-slate-500">{lifecycleStatus === 'EXPIRED' ? 'Tournament expired' : 'Tournament completed'}</span>
+            ) : (<>
+              <span className="text-sm font-medium text-slate-700">Tournament Progress -</span>
+              <span className="text-md font-bold text-green-600">{calculateProgress()}% Complete</span>
+            </>)}
           </div>
         </div>
       )}

@@ -1,4 +1,5 @@
 import React, { useState,useEffect } from 'react';
+import { ArrowUp, ArrowDown } from 'lucide-react';
 
 
 
@@ -284,7 +285,12 @@ export default function DashboardStats() {
                         const hasHistory = (p.performance_trend?.length ?? 0) >= 2 && p.growth != null;
                         return (
                           <td title={hasHistory ? undefined : 'Not enough match history to show growth'} className={`py-4 text-xs font-bold text-center ${!hasHistory ? 'text-slate-400' : isNegativeGrowth(p.growth) ? 'text-red-500' : 'text-green-500'}`}>
-                            {hasHistory ? p.growth : '—'}
+                            {hasHistory ? (
+                              <span className="inline-flex items-center justify-center gap-1">
+                                {isNegativeGrowth(p.growth) ? <ArrowDown className="w-3.5 h-3.5" /> : <ArrowUp className="w-3.5 h-3.5" />}
+                                {String(p.growth).trim().replace(/^-/, '')}
+                              </span>
+                            ) : '—'}
                           </td>
                         );
                       })()}

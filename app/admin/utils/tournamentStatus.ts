@@ -5,7 +5,7 @@
 // render identically everywhere instead of each file growing its own
 // slightly-different copy.
 
-export type TournamentLifecycleStatus = 'LIVE' | 'UPCOMING' | 'COMPLETED';
+export type TournamentLifecycleStatus = 'LIVE' | 'UPCOMING' | 'COMPLETED' | 'EXPIRED';
 
 // Tournament dates are whole days: it starts at 00:00 on the start date and stays live
 // until 23:59:59 on the end date (local time), not until midnight at the start of that day.
@@ -45,35 +45,32 @@ export function tournamentProgress(startDate?: string | null, endDate?: string |
 const COMPLETED_MATCH_STATUSES = new Set(['completed', 'finished', 'result', 'ended']);
 const LIVE_MATCH_STATUSES = new Set(['in_progress', 'live']);
 
-export interface TournamentMatchStats { done: number; total: number; live: number }
+// `teams` = teams actually added to the tournament (undefined while not loaded).
+export interface TournamentMatchStats { done: number; total: number; live: number; teams?: number }
 
 // Counts finished / in-progress matches from a tournament's fixtures (each fixture's nested `match.status`).
-export function tournamentMatchStats(fixtures: { match?: { status?: string | null } | null }[] | null | undefined): TournamentMatchStats {
+export function tournamentMatchStats(fixtures: { match?: { status?: string | null } | null }[] | null | undefined, teams?: number): TournamentMatchStats {
   const list = fixtures ?? [];
   const st = (f: { match?: { status?: string | null } | null }) => String(f?.match?.status ?? '').trim().toLowerCase();
   return {
     total: list.length,
+    teams,
     done: list.filter((f) => COMPLETED_MATCH_STATUSES.has(st(f))).length,
     live: list.filter((f) => LIVE_MATCH_STATUSES.has(st(f))).length,
   };
 }
 
-// Progress shown on tournament cards/headers: 70% matches completed + 30% dates elapsed.
-// Falls back to date progress alone while no fixtures exist.
-export function progressFromStats(stats: TournamentMatchStats | null | undefined, startDate?: string | null, endDate?: string | null): number {
-  const dateProgress = tournamentProgress(startDate, endDate);
-  if (!stats || stats.total === 0) return dateProgress;
-  return Math.round((stats.done / stats.total) * 100 * 0.7 + dateProgress * 0.3);
+// Progress shown on tournament cards/headers: date-based only (start date -> end date).
+// `stats` is kept in the signature for existing callers but is ignored.
+export function progressFromStats(_stats: TournamentMatchStats | null | undefined, startDate?: string | null, endDate?: string | null): number {
+  return tournamentProgress(startDate, endDate);
 }
 
-// Status from matches AND dates. Every match finished -> COMPLETED; a match in progress (or some already
-// played before the start date) -> LIVE; otherwise the dates decide. Cancelled is handled separately.
+// Status from the start and end dates only. Cancelled is handled separately.
+// Dates over but no teams added and no fixtures -> EXPIRED (stays COMPLETED until teams and fixtures have loaded).
 export function statusFromStats(stats: TournamentMatchStats | null | undefined, startDate?: string | null, endDate?: string | null): TournamentLifecycleStatus {
   const byDate = getTournamentLifecycleStatus(startDate, endDate);
-  if (!stats || stats.total === 0) return byDate;
-  if (stats.done === stats.total) return 'COMPLETED';
-  if (stats.live > 0) return 'LIVE';
-  if (stats.done > 0 && byDate === 'UPCOMING') return 'LIVE';
+  if (byDate === 'COMPLETED' && stats && stats.total === 0 && stats.teams === 0) return 'EXPIRED';
   return byDate;
 }
 
@@ -88,6 +85,7 @@ export const TOURNAMENT_STATUS_BADGE: Record<TournamentLifecycleStatus, string> 
   // Previously the same emerald as UPCOMING (a bug — the two were visually
   // indistinguishable); now its own distinct color everywhere.
   COMPLETED: 'bg-slate-500 text-white',
+  EXPIRED: 'bg-zinc-400 text-white',
 };
 
 const formatOneDate = (value?: string | null): string => {
