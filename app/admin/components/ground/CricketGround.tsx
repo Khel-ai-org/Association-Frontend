@@ -12,6 +12,8 @@ import StatusModal from '@/app/components/auth/StatusModal';
 import { createLogger } from '@/app/utils/logger';
 import { apiErrorMessage } from '@/app/utils/apiError';
 import { getTournamentLifecycleStatus, TOURNAMENT_STATUS_BADGE, type TournamentLifecycleStatus } from '../../utils/tournamentStatus';
+import { usePermissions } from '../../hooks/usePermissions';
+import { PERM } from '../../access/accessMap';
 
 const log = createLogger('CreateGround');
 
@@ -33,6 +35,7 @@ interface CricketGroundProps {
 
 export default function CricketGround({ selectedGroundId }: CricketGroundProps) {
   const params = useParams();
+  const { can } = usePermissions();
   const [grounds, setGrounds] = useState<Ground[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
@@ -228,6 +231,7 @@ export default function CricketGround({ selectedGroundId }: CricketGroundProps) 
   return (
     <div>
       <div className='flex justify-end mb-3'>
+      {can(PERM.groundCreate) && (
       <button 
             onClick={() => setIsModalOpen(true)}
             className="flex items-center gap-2 bg-[#0F1117] text-white px-4 py-2.5 rounded-xl font-semibold text-sm hover:bg-slate-800 transition-colors"
@@ -235,6 +239,7 @@ export default function CricketGround({ selectedGroundId }: CricketGroundProps) 
             <PlusSquare className="w-5 h-5" />
             Create Ground
           </button>
+      )}
           </div>
     <div className="bg-white p-6 md:p-4 rounded-[24px] border border-gray-200 shadow-xs flex-grow w-full relative">
       <div className="flex flex-col md:flex-row justify-between items-center mb-6 gap-4">

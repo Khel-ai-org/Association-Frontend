@@ -29,6 +29,8 @@ import {
 } from "lucide-react";
 import { friendlyError } from "../../utils/friendlyError";
 import { drsReviewOutcome } from "../../utils/appealDecision";
+import { usePermissions } from "../../hooks/usePermissions";
+import { PERM } from "../../access/accessMap";
 
 interface UserData {
   name: string;
@@ -233,6 +235,10 @@ const getClips = (item: any) => {
 };
 
 export default function AppealAnalysisPage() {
+  // Umpire edits judgements/comments; Referee and view-only users just read them.
+  const { can } = usePermissions();
+  const canEditAppeal = can(PERM.appealEdit);
+  const canCommentAppeal = can(PERM.appealComment);
   const params = useParams();
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -749,12 +755,14 @@ export default function AppealAnalysisPage() {
           </span>
           <ChevronRight className="w-4 h-4 text-slate-600" />
         </button>
+        {canEditAppeal && (
         <button
           onClick={() => openJudge(item)}
           className="inline-flex items-center gap-1 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 rounded-lg text-xs font-semibold cursor-pointer transition-colors"
         >
           <Plus className="w-3.5 h-3.5" /> Add Judgement
         </button>
+        )}
       </div>
     );
   };
@@ -1448,6 +1456,7 @@ export default function AppealAnalysisPage() {
                     })
                   )}
                 </div>
+                {canCommentAppeal && (
                 <div className="p-2 border-t border-slate-700">
                   <div className="flex items-center gap-2 bg-slate-900 border border-slate-700 rounded-lg px-3">
                     <input
@@ -1468,6 +1477,7 @@ export default function AppealAnalysisPage() {
                     </button>
                   </div>
                 </div>
+                )}
               </div>
             </div>
           </div>

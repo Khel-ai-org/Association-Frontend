@@ -8,6 +8,8 @@ import Notifications from './Notification';
 import { io, Socket } from 'socket.io-client';
 import { shareTokenWithDesktopApp } from "@/lib/desktopAuth";
 import { isNgrokBackend } from "@/lib/backendFetch";
+import { usePermissions } from '../../hooks/usePermissions';
+import { PERM } from '../../access/accessMap';
 
 // Define User Interface based on your backend
 interface UserData {
@@ -36,6 +38,7 @@ const formatUserRole = (user: UserData | null): string => {
 
 const Navbar: React.FC = () => {
   const [user, setUser] = useState<UserData | null>(null);
+  const { can } = usePermissions();
   const [isOpen, setIsOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false); 
@@ -172,13 +175,14 @@ const handleMarkAllRead = async () => {
     return [link.path, ...(link.extraActivePaths ?? [])].some((p) => pathname.startsWith(p));
   };
 
-  const navLinks: { name: string; path: string; extraActivePaths?: string[] }[] = [
+  const allNavLinks: { name: string; path: string; extraActivePaths?: string[]; permission?: string }[] = [
     { name: "Home", path: "/admin/dashboard" },
-    { name: "Tournaments", path: "/admin/tournament", extraActivePaths: ["/admin/appealAnalysis", "/admin/ground/matchdetail"] },
-    { name: "Grounds", path: "/admin/ground" },
-    {name:"Players", path:"/admin/players"},
-
+    { name: "Tournaments", path: "/admin/tournament", extraActivePaths: ["/admin/appealAnalysis", "/admin/ground/matchdetail"], permission: PERM.tournamentView },
+    { name: "Grounds", path: "/admin/ground", permission: PERM.groundView },
+    { name: "Players", path: "/admin/players", permission: PERM.playerView },
   ];
+  // Only show the pages the user may open (everything is shown until the backend sends permissions).
+  const navLinks = allNavLinks.filter((l) => !l.permission || can(l.permission));
 
   const profilePic = user?.profileImage || `https://api.dicebear.com/7.x/initials/svg?seed=${user?.name || 'User'}`;
   

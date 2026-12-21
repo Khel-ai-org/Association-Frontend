@@ -4,6 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarDays } from "lucide-react";
 import { tournamentMatchStats, progressFromStats, statusFromStats, type TournamentMatchStats, TOURNAMENT_STATUS_BADGE, formatTournamentDateRange, isTournamentCancelled, CANCELLED_BADGE, tournamentStart, tournamentEnd } from "../../utils/tournamentStatus";
+import { usePermissions } from "../../hooks/usePermissions";
+import { PERM } from "../../access/accessMap";
+import { useAssignmentScope } from "../../hooks/useAssignmentScope";
 
 interface Tournament {
   id: string;
@@ -18,6 +21,9 @@ export default function TournamentDetails() {
   const [loading, setLoading] = useState(true);
   const [matchStats, setMatchStats] = useState<Record<string, TournamentMatchStats>>({});
   const router = useRouter();
+  const { can } = usePermissions();
+  const canManageTeams = can(PERM.tournamentTeamManage);
+  const { restricted, isTournamentAssigned, isMatchAssigned } = useAssignmentScope();
 
   // Opens the tournament's matches page if it has any fixtures, otherwise its teams page.
   const openTournament = async (id: string) => {
@@ -35,7 +41,7 @@ export default function TournamentDetails() {
     } catch (error) {
       console.error("Failed to check tournament matches:", error);
     }
-    router.push(`/admin/tournament/${id}/${hasMatches ? 'matches' : 'teams'}`);
+    router.push(`/admin/tournament/${id}/${hasMatches || !canManageTeams ? 'matches' : 'teams'}`);
   };
 
   useEffect(() => {
@@ -87,7 +93,7 @@ export default function TournamentDetails() {
               const td = await teamsRes.json();
               teamCount = (Array.isArray(td) ? td : td?.teams || []).length;
             }
-            return [t.id, tournamentMatchStats(fixtures, teamCount)] as const;
+            return [t.id, tournamentMatchStats(fixtures, teamCount, isMatchAssigned)] as const;
           } catch {
             return null;
           }
@@ -96,7 +102,7 @@ export default function TournamentDetails() {
       if (!cancelled) setMatchStats(Object.fromEntries(entries.filter((e): e is NonNullable<typeof e> => !!e)));
     })();
     return () => { cancelled = true; };
-  }, [tournaments]);
+  }, [tournaments, isMatchAssigned]);
 
   const styleConfig = [
     { color: "bg-[#AAB5FF]", bg: "bg-indigo-100" },
@@ -110,7 +116,9 @@ export default function TournamentDetails() {
     const statusOf = (t: Tournament) =>
       isTournamentCancelled(t.status) ? 'CANCELLED' : statusFromStats(matchStats[t.id], t.start_date, t.end_date);
     const time = (d: Date | null) => d?.getTime() ?? 0;
-    return [...tournaments].sort((a, b) => {
+    return tournaments
+      .filter((t) => !restricted || isTournamentAssigned(t.id) || !!matchStats[t.id]?.assigned)
+      .sort((a, b) => {
       const sa = statusOf(a);
       const sb = statusOf(b);
       if (sa !== sb) return WEIGHT[sa] - WEIGHT[sb];
@@ -118,7 +126,7 @@ export default function TournamentDetails() {
       if (sa === 'LIVE') return time(tournamentStart(b.start_date)) - time(tournamentStart(a.start_date)); // latest started first
       return time(tournamentEnd(b.end_date)) - time(tournamentEnd(a.end_date)); // most recently ended first
     });
-  }, [tournaments, matchStats]);
+  }, [tournaments, matchStats, restricted, isTournamentAssigned]);
 
   if (loading)
     return (

@@ -5,6 +5,9 @@ import Navbar from "../admin/components/layout/topnavbar";
 import { Loader2 } from "lucide-react";
 import { installBackendFetch } from "@/lib/backendFetch";
 import { goToTakneek, isTakneekRole } from "@/lib/takneek";
+import { goToScoring, isScorerOnly } from "@/lib/landing";
+import { CurrentUserProvider } from "./context/CurrentUserContext";
+import type { CurrentUser } from "./types/rbac";
 
 // Must run at import time: child pages call the API on mount, before any effect here.
 installBackendFetch();
@@ -16,6 +19,7 @@ export default function AdminDashboardLayout({
 }) {
   const [isAuthorized, setIsAuthorized] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
   const router = useRouter();
 
   useEffect(() => {
@@ -28,6 +32,7 @@ export default function AdminDashboardLayout({
 
         if (response.ok) {
           const userData = await response.json();
+          setCurrentUser(userData);
 
           // Check if userType is 'association'
           if (userData.userType === "association") {
@@ -44,6 +49,10 @@ export default function AdminDashboardLayout({
             if (approved && isTakneekRole(userData.role)) {
               // Coaches and players use the Takneek dashboard, not /admin.
               await goToTakneek();
+              return;
+            } else if (approved && isScorerOnly(userData)) {
+              // Scorers work only in scoring-frontend; keep them out of /admin (also direct URLs).
+              goToScoring();
               return;
             } else if (approved) {
               setIsAuthorized(true);
@@ -86,17 +95,19 @@ export default function AdminDashboardLayout({
   if (!isAuthorized) return null;
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
-      <header className="sticky top-0 z-50 w-full bg-white shadow-sm shadow-slate-100">
-        <Navbar />
-      </header>
+    <CurrentUserProvider user={currentUser}>
+      <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
+        <header className="sticky top-0 z-50 w-full bg-white shadow-sm shadow-slate-100">
+          <Navbar />
+        </header>
 
-      <main className="flex-1 flex flex-col w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-5">
-        <div className="w-full h-full">
-          {children}
-        </div>
-      </main>
-    </div>
+        <main className="flex-1 flex flex-col w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-5">
+          <div className="w-full h-full">
+            {children}
+          </div>
+        </main>
+      </div>
+    </CurrentUserProvider>
   );
 }
 

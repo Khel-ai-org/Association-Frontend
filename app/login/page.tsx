@@ -40,6 +40,7 @@ import ProfileForm from "../components/auth/Profile";
 import OTPVerification from "../components/auth/OTPVerification";
 import PendingApproval from "../components/auth/PendingApproval";
 import { goToTakneek, isTakneekRole } from "@/lib/takneek";
+import { isScorerOnly, goToScoring } from "@/lib/landing";
 
 type AuthStep = "login" | "otp" | "profile" | "pending";
 
@@ -59,14 +60,14 @@ function isApproved(user: any): boolean {
 // That's a different app/origin, so a hard navigation is used rather than
 // Next's client-side router.
 // Coaches and players go to the Takneek dashboard (see lib/takneek.ts).
-function goToDestination(router: ReturnType<typeof useRouter>, role: string | null) {
+function goToDestination(router: ReturnType<typeof useRouter>, role: string | null, user?: any) {
   if (isTakneekRole(role)) {
     goToTakneek().catch((err) => {
       console.error(err);
       alert("Could not open the Takneek dashboard. Please try again.");
     });
-  } else if (role === "scorer") {
-    window.location.href = `${process.env.NEXT_PUBLIC_SCORING_FRONTEND_URL}/pages/dashboard`;
+  } else if (user ? isScorerOnly(user) : role === "scorer") {
+    goToScoring();
   } else {
     router.push("/admin/dashboard");
   }
@@ -91,7 +92,7 @@ export default function LoginPage() {
 
     const goToDashboardOrPending = () => {
       if (isApproved(user)) {
-        goToDestination(router, user.role ?? null);
+        goToDestination(router, user.role ?? null, user);
       } else {
         setPendingRole(user.role ?? null);
         setStep("pending");

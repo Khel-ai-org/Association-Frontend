@@ -8,6 +8,9 @@ import { Fixture, Ground } from '../../types/tournament';
 import ScheduleMatchModal from './ScheduleMatchModal';
 import TournamentWinner from './TournamentWinner';
 import { progressFromStats, statusFromStats, tournamentMatchStats, TOURNAMENT_STATUS_BADGE, isTournamentCancelled, CANCELLED_BADGE, formatTournamentDateRange } from '../../utils/tournamentStatus';
+import { usePermissions } from '../../hooks/usePermissions';
+import { PERM } from '../../access/accessMap';
+import { useAssignmentScope } from '../../hooks/useAssignmentScope';
 
 interface TournamentDetails {
   id: string;
@@ -82,6 +85,13 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
   selectedMatchId,
 }) => {
   const router = useRouter();
+  // View-only users (Umpire, Referee) get no scoring/scheduling actions here.
+  const { can } = usePermissions();
+  const canScore = can(PERM.matchScore);
+  const canToss = can(PERM.matchTossSet);
+  const canReschedule = can(PERM.matchReschedule);
+  const canLink = can(PERM.matchLink);
+  const { restricted, isTournamentAssigned, isMatchAssigned } = useAssignmentScope();
   const [tournament, setTournament] = useState<TournamentDetails | null>(null);
   const [activeFilter, setActiveFilter] = useState('All');
   const [filterOpen, setFilterOpen] = useState(false);
@@ -170,7 +180,9 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
       if (response.ok) {
         const data = await response.json();
         console.log("Fetched fixtures:", data);
-        setFixtures(Array.isArray(data) ? data : data?.matches || []);
+        // Match Referees only see the matches they are assigned to (all of them if assigned to the whole tournament).
+        const all: Fixture[] = Array.isArray(data) ? data : data?.matches || [];
+        setFixtures(restricted && !isTournamentAssigned(id) ? all.filter((f) => isMatchAssigned(f.match_id)) : all);
       }
     } catch (error) {
       console.error("Error fetching fixtures:", error);
@@ -509,7 +521,7 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
                         </span>
                       </td>
                       <td className="py-3 px-3 whitespace-nowrap">
-                        {row.type === 'Live' ? (
+                        {row.type === 'Live' ? (!canScore ? null : (
                           // Match is actually in progress — go straight to scoring-frontend's
                           // scorer page, not its matches list.
                           <button
@@ -524,7 +536,7 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
                           >
                             <ExternalLink className="w-3.5 h-3.5" /> Start Scoring →
                           </button>
-                        ) : row.type === 'Finished' || row.type === 'Abandoned' ? (
+                        )) : row.type === 'Finished' || row.type === 'Abandoned' ? (!canScore ? null : (
                           <button
                             onClick={(e) => {
                               e.preventDefault();
@@ -537,7 +549,7 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
                           >
                             <ExternalLink className="w-3.5 h-3.5" /> View Scoreboard →
                           </button>
-                        ) : tournamentCancelled && row.type === 'Cancelled' ? (
+                        )) : tournamentCancelled && row.type === 'Cancelled' ? (
                           <span className="inline-flex items-center px-3 py-1.5 rounded-lg bg-amber-50 text-amber-700 text-xs font-semibold" title="This tournament has been cancelled">Cancelled</span>
                         ) : row.type === 'Expired' ? (
                           <span className="inline-flex items-center px-3 py-1.5 rounded-lg bg-slate-100 text-slate-500 text-xs font-semibold">Expired</span>
@@ -548,7 +560,7 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
                             <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-100 text-amber-700 text-xs font-semibold">
                               Starts at {new Date(row.date).toLocaleDateString('en-GB')}, {new Date(row.date).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
                             </span>
-                          ) : (
+                          ) : !canToss ? null : (
                           // Scheduled but toss not recorded yet — open scoring-frontend's Toss modal for this match.
                           <button
                             onClick={(e) => {
@@ -564,7 +576,7 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
                             <ExternalLink className="w-3.5 h-3.5" /> Start Match →
                           </button>
                           )}
-                            {!/cancel|no result|abort/i.test(row.type) && (
+                            {canReschedule && !/cancel|no result|abort/i.test(row.type) && (
                             <button
                               onClick={(e) => {
                                 e.preventDefault();
@@ -583,7 +595,7 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
                           <span className="inline-flex items-center px-3 py-1.5 rounded-lg bg-slate-100 text-slate-500 text-xs font-semibold whitespace-nowrap" title="Teams for this match are not decided yet">
                             TBD
                           </span>
-                        ) : (
+                        ) : !canLink ? null : (
                           <button
                             onClick={(e) => {
                               e.preventDefault();

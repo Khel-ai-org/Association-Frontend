@@ -1,5 +1,7 @@
 import React from 'react';
 import { User, ShieldCheck, Bell, BarChart3,LucideIcon, MoveRight,UserRoundCog, Trash2} from 'lucide-react';
+import Link from 'next/link';
+import type { AccessTab } from '../../access/accessTabs';
 interface MenuItem {
   id: string;
   icon: LucideIcon | React.ElementType;
@@ -13,7 +15,10 @@ interface SettingsSidebarProps {
   setActiveTab: (id: string) => void;
   // Grounds Settings and Manage Operators are association-level concerns —
   // only shown to the Admin, not individual staff (operator/referee/...).
-  isAdmin: boolean;
+  // Which settings tabs this user may see (permission based; legacy admin check until RBAC is live).
+  isTabVisible: (id: string) => boolean;
+  // Access Management pages the user may open (each is its own page/URL under /admin/access).
+  accessTabs?: readonly AccessTab[];
 }
 const Association = ({ size = 20, ...props }: { size?: number; [key: string]: any }) => (
   <svg 
@@ -58,9 +63,9 @@ const menuItems: MenuItem[] = [
   { id: 'Privacy', icon: ShieldCheck, title: "Privacy & data", sub: "Visibility and tracking" },
 ];
 
-export const SettingsSidebar: React.FC<SettingsSidebarProps> = ({ activeTab, setActiveTab, isAdmin }) => {
+export const SettingsSidebar: React.FC<SettingsSidebarProps> = ({ activeTab, setActiveTab, isTabVisible, accessTabs = [] }) => {
   const visibleItems = menuItems.filter(
-    (item) => isAdmin || (item.id !== 'Grounds' && item.id !== 'Operators')
+    (item) => isTabVisible(item.id)
   );
 
   return (
@@ -96,6 +101,33 @@ export const SettingsSidebar: React.FC<SettingsSidebarProps> = ({ activeTab, set
             </button>
           );
         })}
+
+        {accessTabs.length > 0 && (
+          <>
+            <p className="pt-4 pb-1 px-1 text-[11px] font-bold uppercase tracking-wider text-gray-400">Roles &amp; Access</p>
+            {accessTabs.map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.id}
+                  href={item.href}
+                  className="w-full flex items-center justify-between p-4 rounded-xl transition-all duration-200 hover:bg-gray-50 border border-transparent"
+                >
+                  <div className="flex items-center gap-4 text-left">
+                    <div className="p-2 rounded-lg bg-white border border-gray-200 text-gray-500">
+                      <Icon size={20} />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-semibold text-gray-600">{item.title}</h3>
+                      <p className="text-[11px] text-gray-400 leading-tight">{item.sub}</p>
+                    </div>
+                  </div>
+                  <MoveRight size={16} className="text-gray-500" />
+                </Link>
+              );
+            })}
+          </>
+        )}
       </div>
     </div>
   );
