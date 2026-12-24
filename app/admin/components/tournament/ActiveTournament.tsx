@@ -9,10 +9,14 @@ import { ChevronLeft, ChevronRight, PlusSquare, Edit3, CalendarDays, Trash2, Ban
 import CreateTournamentModal from './CreateTournamentModal';
 import EditTournamentModal from './EditTournamentModal';
 import { tournamentMatchStats, progressFromStats, statusFromStats, type TournamentMatchStats, tournamentStart, tournamentEnd, TOURNAMENT_STATUS_BADGE, isTournamentCancelled, CANCELLED_BADGE, formatTournamentDateRange } from '../../utils/tournamentStatus';
+import { usePermissions } from '../../hooks/usePermissions';
+import { PERM } from '../../access/accessMap';
 import MatchTypeFilter from './MatchTypeFilter';
 import TournamentWinner from './TournamentWinner';
 import StatusModal from '@/app/components/auth/StatusModal';
 import { apiErrorMessage } from '@/app/utils/apiError';
+import { useAssignmentScope } from '../../hooks/useAssignmentScope';
+import { useOwnedAccess } from '../../hooks/useOwnedAccess';
 
 interface Tournament {
   id: string;
@@ -27,9 +31,17 @@ interface Tournament {
   cancellation_reason?: string | null;
   winner_team_id?: string | null;
   created_at: string;
+  // who created it (field name depends on the backend; see hooks/useOwnedAccess.ts)
+  created_by?: string | { id?: string } | null;
+  [key: string]: unknown;
 }
 
 export default function ActiveTournaments() {
+  // Users who cannot manage teams (e.g. Umpire, Referee) go straight to the tournament's matches.
+  const { can } = usePermissions();
+  const { canOwned } = useOwnedAccess();
+  const { restricted, isTournamentAssigned, isMatchAssigned } = useAssignmentScope();
+  const canManageTeams = can(PERM.tournamentTeamManage);
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [loading, setLoading] = useState(true);
   // Completed / total fixtures per tournament id, loaded after the list.
@@ -147,7 +159,7 @@ export default function ActiveTournaments() {
               const td = await teamsRes.json();
               teamCount = (Array.isArray(td) ? td : td?.teams || []).length;
             }
-            return [t.id, tournamentMatchStats(fixtures, teamCount)] as const;
+            return [t.id, tournamentMatchStats(fixtures, teamCount, isMatchAssigned)] as const;
           } catch {
             return null;
           }
@@ -156,19 +168,21 @@ export default function ActiveTournaments() {
       if (!cancelled) setMatchStats(Object.fromEntries(entries.filter((e): e is NonNullable<typeof e> => !!e)));
     })();
     return () => { cancelled = true; };
-  }, [tournaments]);
+  }, [tournaments, isMatchAssigned]);
 
   // Filter Logic
   const filteredTournaments = useMemo(() => {
     return tournaments.filter(t =>
       (matchTypeFilter === 'All' || (String(t.match_type ?? '').toUpperCase() === matchTypeFilter)) &&
-      t.name.toLowerCase().includes(searchQuery.toLowerCase())
+      t.name.toLowerCase().includes(searchQuery.toLowerCase()) &&
+      // Match Referees only see tournaments they are assigned to (directly or through one of its matches)
+      (!restricted || isTournamentAssigned(t.id) || !!matchStats[t.id]?.assigned)
     // Expired tournaments (dates over, no teams, no fixtures) go to the end; the sort is stable so the rest keep their order.
     ).sort((a, b) => {
       const ex = (t: Tournament) => (statusFromStats(matchStats[t.id], t.start_date, t.end_date) === 'EXPIRED' && !isTournamentCancelled(t.status) ? 1 : 0);
       return ex(a) - ex(b);
     });
-  }, [tournaments, searchQuery, matchTypeFilter, matchStats]);
+  }, [tournaments, searchQuery, matchTypeFilter, matchStats, restricted, isTournamentAssigned]);
 
   // Pagination Logic
   const totalPages = Math.ceil(filteredTournaments.length / itemsPerPage);
@@ -274,6 +288,7 @@ export default function ActiveTournaments() {
   return (
     <div>
       <div className="flex justify-end mb-3">
+        {can(PERM.tournamentCreate) && (
         <button
           onClick={() => setIsCreateModalOpen(true)}
           className="flex items-center gap-2 bg-[#0F1117] text-white px-4 py-2.5 rounded-xl font-semibold text-sm hover:bg-slate-800 transition-colors"
@@ -281,6 +296,7 @@ export default function ActiveTournaments() {
           <PlusSquare className="w-5 h-5" />
           Create Tournament
         </button>
+        )}
       </div>
 
     <div className="bg-white p-6 rounded-[24px] border border-gray-200 shadow-xs w-full">
@@ -324,7 +340,7 @@ export default function ActiveTournaments() {
             return (
               <Link
                 key={t.id}
-                href={`/admin/tournament/${t.id}/teams`}
+                href={`/admin/tournament/${t.id}/${canManageTeams ? 'teams' : 'matches'}`}
                 aria-disabled={isExpired || undefined}
                 onClick={isExpired ? (e) => e.preventDefault() : undefined}
                 className={`flex flex-col border border-slate-100 transition-all rounded-xl bg-white overflow-hidden group ${isExpired ? 'opacity-70 blur-[0.4px] grayscale cursor-not-allowed hover:border-slate-100 hover:shadow-none active:scale-100' : 'hover:border-blue-400 hover:shadow-md active:scale-[0.98]'}`}
@@ -344,6 +360,7 @@ export default function ActiveTournaments() {
                         {isLive && <span className="w-1.5 h-1.5 bg-white rounded-full animate-pulse"></span>}
                         {isCancelled ? 'CANCELLED' : lifecycleStatus}
                       </span>
+                      {canOwned(PERM.tournamentDelete, t) && (
                       <button
                         type="button"
                         onClick={(e) => {
@@ -357,6 +374,7 @@ export default function ActiveTournaments() {
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
+                      )}
                     </div>
                     <p className="text-xs font-semibold text-white/90 uppercase tracking-wider">{t.match_type || 'T20'}</p>
                   </div>
@@ -369,6 +387,7 @@ export default function ActiveTournaments() {
                     </h3>
                     {lifecycleStatus !== 'COMPLETED' && lifecycleStatus !== 'EXPIRED' && !winnerDeclared[t.id] && !isCancelled && (
                       <div className="flex items-center gap-0.5 shrink-0">
+                      {canOwned(PERM.tournamentEdit, t) && (
                       <button
                         onClick={(e) => {
                           e.preventDefault();
@@ -380,6 +399,8 @@ export default function ActiveTournaments() {
                       >
                         <Edit3 className="w-3.5 h-3.5" />
                       </button>
+                      )}
+                      {canOwned(PERM.tournamentCancel, t) && (
                       <button
                         onClick={(e) => {
                           e.preventDefault();
@@ -394,6 +415,7 @@ export default function ActiveTournaments() {
                       >
                         <Ban className="w-3.5 h-3.5" />
                       </button>
+                      )}
                       </div>
                     )}
                   </div>

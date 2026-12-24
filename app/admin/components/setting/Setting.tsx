@@ -11,6 +11,9 @@ import { AnalyticsPage } from './Analytics';
 import { PrivacyDataPage } from './Privacy';
 import { Operators } from './Operators';
 import { DeletedPlayersPage } from './DeletedPlayers';
+import { usePermissions } from '../../hooks/usePermissions';
+import { SETTINGS_TAB_PERMISSION } from '../../access/accessMap';
+import { useAccessTabs } from '../../hooks/useAccessTabs';
 
 // Tabs only an Admin should see — grounds and operator management belong to
 // the association itself, not to individual staff (operator/referee/...).
@@ -40,11 +43,21 @@ export const Setting = () => {
   }, []);
 
   const isAdmin = role === 'admin';
+  const { can, rbacActive } = usePermissions();
+  const { tabs: accessTabs } = useAccessTabs();
+  // RBAC live: each tab needs its permission. Legacy: Grounds/Operators are admin only.
+  const isTabVisible = (id: string) => {
+    if (rbacActive) {
+      const need = SETTINGS_TAB_PERMISSION[id];
+      return !need || can(need);
+    }
+    return isAdmin || !ADMIN_ONLY_TABS.includes(id);
+  };
 
   // If a non-admin somehow lands on an admin-only tab (e.g. role resolves
   // after the sidebar already rendered it), fall back to Accounts — derived
   // at render time rather than a setState-in-effect bounce.
-  const effectiveTab = role !== null && !isAdmin && ADMIN_ONLY_TABS.includes(activeTab) ? 'Accounts' : activeTab;
+  const effectiveTab = (rbacActive || role !== null) && !isTabVisible(activeTab) ? 'Accounts' : activeTab;
 
   const handleTabChange = (id: string) => {
     setActiveTab(id);
@@ -85,9 +98,9 @@ export const Setting = () => {
       {/* On mobile: visible only if view is 'menu' */}
       <div className={`
         ${view === 'detail' ? 'hidden' : 'flex'} 
-        md:flex w-full md:w-[380px] flex-none border-r border-gray-100 
+        md:flex items-start w-full md:w-[380px] flex-none border-r border-gray-100 overflow-y-auto
       `}>
-        <SettingsSidebar activeTab={effectiveTab} setActiveTab={handleTabChange} isAdmin={isAdmin} />
+        <SettingsSidebar activeTab={effectiveTab} setActiveTab={handleTabChange} isTabVisible={isTabVisible} accessTabs={accessTabs} />
       </div>
 
       {/* CONTENT AREA */}

@@ -8,6 +8,9 @@ import stadiumImage from '../../../../public/stadium.png'; // Ensure this path i
 import { tournamentMatchStats, progressFromStats, statusFromStats, type TournamentMatchStats, tournamentStart, tournamentEnd, TOURNAMENT_STATUS_BADGE, isTournamentCancelled, CANCELLED_BADGE, formatTournamentDateRange } from '../../utils/tournamentStatus';
 import MatchTypeFilter from '../tournament/MatchTypeFilter';
 import TournamentWinner from '../tournament/TournamentWinner';
+import { usePermissions } from '../../hooks/usePermissions';
+import { PERM } from '../../access/accessMap';
+import { useAssignmentScope } from '../../hooks/useAssignmentScope';
 
 interface Tournament {
   id: string;
@@ -28,6 +31,10 @@ interface TournamentListProps {
 }
 
 const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
+  // Users who cannot manage teams (e.g. Umpire, Referee) go straight to the tournament's matches.
+  const { can } = usePermissions();
+  const { restricted, isTournamentAssigned, isMatchAssigned } = useAssignmentScope();
+  const canManageTeams = can(PERM.tournamentTeamManage);
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -40,14 +47,21 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
   const itemsPerPage = 12; // 3 rows * 4 columns
 
   useEffect(() => {
+    // Ignore a slow response that belongs to a ground we have already left.
+    let stale = false;
     const fetchTournaments = async () => {
       if (!groundId) return;
+      // Never show the previous ground's tournaments while this one loads (or if it fails).
+      setTournaments([]);
+      setMatchStats({});
+      setCurrentPage(1);
       setLoading(true);
       try {
         const response = await fetch(`${process.env.NEXT_PUBLIC_Backend_URL}/api/v1/ground/tournaments/${groundId}`, {
           credentials: 'include',
           method: 'GET'
         });
+        if (stale) return;
 
         if (!response.ok) {
           setLoadError(response.status >= 500
@@ -58,10 +72,11 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
         setLoadError('');
         {
           const data = await response.json();
+          if (stale) return;
           const now = new Date();
 
           // Sort Logic: Live -> Upcoming -> Completed -> Cancelled
-          const sorted = (data as Tournament[]).sort((a, b) => {
+          const sorted = (Array.isArray(data) ? (data as Tournament[]) : []).sort((a, b) => {
             const aStart = tournamentStart(a.start_date) ?? new Date(NaN);
             const aEnd = tournamentEnd(a.end_date) ?? new Date(NaN);
             const bStart = tournamentStart(b.start_date) ?? new Date(NaN);
@@ -101,11 +116,12 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
         console.error("Error fetching tournaments:", error);
         setLoadError('Could not reach the server. Please check your internet connection and try again.');
       } finally {
-        setLoading(false);
+        if (!stale) setLoading(false);
       }
     };
 
     fetchTournaments();
+    return () => { stale = true; };
   }, [groundId]);
 
   useEffect(() => {
@@ -128,7 +144,7 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
               const td = await teamsRes.json();
               teamCount = (Array.isArray(td) ? td : td?.teams || []).length;
             }
-            return [t.id, tournamentMatchStats(fixtures, teamCount)] as const;
+            return [t.id, tournamentMatchStats(fixtures, teamCount, isMatchAssigned)] as const;
           } catch {
             return null;
           }
@@ -137,19 +153,21 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
       if (!cancelled) setMatchStats(Object.fromEntries(entries.filter((e): e is NonNullable<typeof e> => !!e)));
     })();
     return () => { cancelled = true; };
-  }, [tournaments]);
+  }, [tournaments, isMatchAssigned]);
 
   // Search filter
   const filtered = useMemo(() => {
     return tournaments.filter(t =>
       (matchTypeFilter === 'All' || (String(t.match_type ?? '').toUpperCase() === matchTypeFilter)) &&
-      t.name.toLowerCase().includes(searchQuery.toLowerCase())
+      t.name.toLowerCase().includes(searchQuery.toLowerCase()) &&
+      // Match Referees only see tournaments they are assigned to (directly or through one of its matches)
+      (!restricted || isTournamentAssigned(t.id) || !!matchStats[t.id]?.assigned)
     // Expired tournaments (dates over, no teams, no fixtures) go to the end; the sort is stable so the rest keep their order.
     ).sort((a, b) => {
       const ex = (t: Tournament) => (statusFromStats(matchStats[t.id], t.start_date, t.end_date) === 'EXPIRED' && !isTournamentCancelled(t.status) ? 1 : 0);
       return ex(a) - ex(b);
     });
-  }, [tournaments, searchQuery, matchTypeFilter, matchStats]);
+  }, [tournaments, searchQuery, matchTypeFilter, matchStats, restricted, isTournamentAssigned]);
 
   // Pagination calculation
   const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
@@ -206,7 +224,7 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
               return (
                 <Link
                   key={t.id}
-                  href={`/admin/tournament/${t.id}/teams`}
+                  href={`/admin/tournament/${t.id}/${canManageTeams ? 'teams' : 'matches'}`}
                   aria-disabled={isExpired || undefined}
                 onClick={isExpired ? (e) => e.preventDefault() : undefined}
                 className={`flex flex-col border border-slate-100 transition-all rounded-xl bg-white overflow-hidden group ${isExpired ? 'opacity-70 blur-[0.4px] grayscale cursor-not-allowed hover:border-slate-100 hover:shadow-none active:scale-100' : 'hover:border-blue-400 hover:shadow-md active:scale-[0.98]'}`}

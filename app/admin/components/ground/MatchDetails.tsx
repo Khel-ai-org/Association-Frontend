@@ -13,6 +13,8 @@ import { ScorecardView } from './ScorecardView';
 import { WagonWheelModal } from './WagonWheelModal';
 import { toScorecardArray, scorecardExtras as readScorecardExtras } from '@/lib/scorecardResponse';
 import { buildWagonWheelDataFromApiResponse, WagonWheelApiResponse, WagonWheelData } from '@/lib/sampleWagonWheel';
+import { usePermissions } from '../../hooks/usePermissions';
+import { PERM } from '../../access/accessMap';
 
 interface MatchAnalysisProps {
   matchId: string;
@@ -159,6 +161,9 @@ const titleCaseSuspect = (value: string) =>
   String(value || '').replace(/[_-]+/g, ' ').trim().split(/\s+/).filter(Boolean).map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
 
 const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTab, onTabChange, initialStatus }) => {
+  // The Referee's comment/judgement tools on a ball: only for roles that hold the referee permission (read-only users just see the results).
+  const { can } = usePermissions();
+  const canMrTools = can(PERM.mrJudgementSet);
   const [internalTab, setInternalTab] = useState<'details' | 'referee' | 'scorecard'>('details');
   const activeTab = externalActiveTab !== undefined ? externalActiveTab : internalTab;
   const setActiveTab = (tab: 'details' | 'referee' | 'scorecard') => {
@@ -1725,7 +1730,7 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
           <div className="lg:col-span-1">
             <div className="bg-white rounded-xl border border-slate-100 p-4 sm:p-5 lg:sticky lg:top-4 shadow-xs">
               
-              {activeTab === 'referee' && (
+              {activeTab === 'referee' && canMrTools && (
                 <div className="flex gap-2 mb-6">
                   <button 
                     onClick={() => setIsAddCommentOpen(true)}

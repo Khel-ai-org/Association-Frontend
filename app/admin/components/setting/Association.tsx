@@ -5,6 +5,8 @@ import { Loader2, CheckCircle2, AlertCircle, Save } from 'lucide-react';
 import PhoneInput, { isValidPhoneNumber } from 'react-phone-number-input';
 import 'react-phone-number-input/style.css';
 import CountrySelect from './CountrySelect';
+import { usePermissions } from '../../hooks/usePermissions';
+import { PERM } from '../../access/accessMap';
 
 // --- Sub-components ---
 
@@ -82,7 +84,10 @@ export const AssociationPage: React.FC = () => {
   const [saveSuccess, setSaveSuccess] = useState(false);
   // Staff (operator/referee/umpire/scorer/video_analyst) can view their
   // parent Association's settings but never edit them — only the Admin can.
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [isAdminLegacy, setIsAdmin] = useState(false);
+  const { can, rbacActive } = usePermissions();
+  // RBAC live: editing needs association.settings.edit; legacy: admin role.
+  const isAdmin = rbacActive ? can(PERM.associationSettingsEdit) : isAdminLegacy;
 
   // Track errors for each field
   const [errors, setErrors] = useState<Record<string, string>>({});

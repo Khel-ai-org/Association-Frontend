@@ -11,6 +11,8 @@ type ActiveModal = "season" | "guest" | "transfer" | "register" | "edit" | null;
 import { createLogger } from '@/app/utils/logger';
 import { personNameError, normalizePersonName } from '@/app/utils/personName';
 import { apiErrorMessage } from '@/app/utils/apiError';
+import { usePermissions } from '../../hooks/usePermissions';
+import { PERM } from '../../access/accessMap';
 
 const log = createLogger('Players');
 
@@ -129,6 +131,7 @@ const playerDisplayName = (p: Player) =>
   p.firstName ? `${p.firstName} ${p.lastName || ''}`.trim() : (p.name || p.email || 'This player');
 
 const ActivePlayers = () => {
+  const { can } = usePermissions();
   const router = useRouter();
   const searchParams = useSearchParams();
   const editPlayerIdFromUrl = searchParams.get('edit');
@@ -911,6 +914,7 @@ const ActivePlayers = () => {
       {/* Header + Register Player button */}
       <div className="flex items-center justify-between mb-4">
         <h1 className="text-2xl font-bold text-gray-900">Players</h1>
+        {can(PERM.playerRegister) && (
         <button
           onClick={() => setActiveModal('register')}
           className="flex items-center gap-2 bg-[#0F1117] text-white px-4 py-2.5 rounded-xl font-semibold text-sm hover:bg-slate-800 transition-colors"
@@ -918,6 +922,7 @@ const ActivePlayers = () => {
           <UserPlus className="w-4 h-4" />
           Register Player
         </button>
+        )}
       </div>
 
       {/* Stats cards */}
@@ -1040,6 +1045,7 @@ const ActivePlayers = () => {
                     {/* Actions column */}
                     <td className="py-4 px-6 text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-2.5">
+                        {can(PERM.playerEdit) && (
                         <button
                           onClick={() => openEdit(player)}
                           className="w-9 h-9 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors flex items-center justify-center cursor-pointer"
@@ -1048,6 +1054,8 @@ const ActivePlayers = () => {
                         >
                           <Edit3 className="w-4 h-4" />
                         </button>
+                        )}
+                        {can(PERM.playerDelete) && (
                         <button
                           onClick={() => setDeleteTarget(player)}
                           className="w-9 h-9 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg transition-colors flex items-center justify-center cursor-pointer"
@@ -1056,6 +1064,7 @@ const ActivePlayers = () => {
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
+                        )}
                         <button
                           onClick={(e) => {
                             e.stopPropagation();

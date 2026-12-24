@@ -17,6 +17,8 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { createLogger } from '@/app/utils/logger';
+import { usePermissions } from '../../hooks/usePermissions';
+import { PERM } from '../../access/accessMap';
 
 const log = createLogger('EditGround');
 
@@ -402,6 +404,7 @@ const DeleteModal = ({
 // --- Main Component ---
 
 export const GroundPage: React.FC = () => {
+  const { can } = usePermissions();
   const [grounds, setGrounds] = useState<Ground[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedGround, setSelectedGround] = useState<string | null>(null);
@@ -530,6 +533,7 @@ export const GroundPage: React.FC = () => {
                   </td>
                   <td className="py-4 px-2">
                     <div className="flex justify-center">
+                      {can(PERM.groundDelete) && (
                       <button
                         onClick={() => {
                           setSelectedGround(ground.id);
@@ -540,10 +544,12 @@ export const GroundPage: React.FC = () => {
                       >
                         <Trash2 size={18} className="md:w-5 md:h-5" />
                       </button>
+                      )}
                     </div>
                   </td>
                   <td className="py-4 px-2">
                     <div className="flex justify-center">
+                      {can(PERM.groundEdit) && (
                       <button
                         onClick={() => {
                           setSelectedGround(ground.id);
@@ -553,6 +559,7 @@ export const GroundPage: React.FC = () => {
                       >
                         <Pencil size={18} className="md:w-5 md:h-5" />
                       </button>
+                      )}
                     </div>
                   </td>
                 </tr>

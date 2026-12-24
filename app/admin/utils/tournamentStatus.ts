@@ -46,15 +46,17 @@ const COMPLETED_MATCH_STATUSES = new Set(['completed', 'finished', 'result', 'en
 const LIVE_MATCH_STATUSES = new Set(['in_progress', 'live']);
 
 // `teams` = teams actually added to the tournament (undefined while not loaded).
-export interface TournamentMatchStats { done: number; total: number; live: number; teams?: number }
+export interface TournamentMatchStats { done: number; total: number; live: number; teams?: number; assigned?: boolean }
 
 // Counts finished / in-progress matches from a tournament's fixtures (each fixture's nested `match.status`).
-export function tournamentMatchStats(fixtures: { match?: { status?: string | null } | null }[] | null | undefined, teams?: number): TournamentMatchStats {
+export function tournamentMatchStats(fixtures: { match_id?: string | null; match?: { status?: string | null } | null }[] | null | undefined, teams?: number, isMatchAssigned?: (matchId?: string | null) => boolean): TournamentMatchStats {
   const list = fixtures ?? [];
   const st = (f: { match?: { status?: string | null } | null }) => String(f?.match?.status ?? '').trim().toLowerCase();
   return {
     total: list.length,
     teams,
+    // true when at least one of the user's assigned matches is in this tournament (used to hide the rest)
+    assigned: isMatchAssigned ? list.some((f) => !!f.match_id && isMatchAssigned(f.match_id)) : undefined,
     done: list.filter((f) => COMPLETED_MATCH_STATUSES.has(st(f))).length,
     live: list.filter((f) => LIVE_MATCH_STATUSES.has(st(f))).length,
   };
