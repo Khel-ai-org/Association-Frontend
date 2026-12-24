@@ -21,8 +21,12 @@ const JOBS: { key: string; label: string }[] = [
   { key: 'umpire', label: 'Umpire' },
   { key: 'referee', label: 'Referee' },
 ];
-const jobMatches = (assignmentKey: string, jobKey: string) =>
-  assignmentKey === jobKey || (jobKey === 'referee' && assignmentKey === 'match_referee');
+// A job accepts its standard role or the association's custom copy (e.g. scorer / scorer_custom).
+// The same test picks who can be assigned and which column an assignment shows in.
+const jobMatches = (roleKey: string, jobKey: string) => {
+  const base = roleKey.replace(/_custom$/, '');
+  return base === jobKey || (jobKey === 'referee' && base === 'match_referee');
+};
 
 export default function AssignmentsPage() {
   const { can, rbacActive } = usePermissions();
@@ -189,10 +193,10 @@ function AssignPanel({ target, members, roles, matchIds, onClose, onDone }: {
   const [clash, setClash] = useState<{ scheduled_at?: string }[] | null>(null);
 
   const job = JOBS.find((j) => j.key === target.jobKey);
-  // Match the job to its role (referee may come back as match_referee).
-  const role = roles.find((r) => jobMatches(r.key, target.jobKey));
+  // The role sent to the server: the standard one for the job (referee may come back as match_referee).
+  const role = roles.find((r) => r.key === target.jobKey || (target.jobKey === 'referee' && r.key === 'match_referee'));
   // Only active members who hold this role can be picked.
-  const people = members.filter((m) => m.roles?.some((r) => r.status === 'active' && (r.role_id === role?.id || jobMatches(r.key, target.jobKey))));
+  const people = members.filter((m) => m.roles?.some((r) => r.status === 'active' && jobMatches(r.key, target.jobKey)));
 
   const submit = async (allowDoubleBooking = false) => {
     setError(''); setClash(null);
