@@ -38,7 +38,7 @@ export default function PerformanceCards() {
           videosAnalysed: Number(data.videos_analyzed) || 0,
         });
       } catch (error) {
-        console.error("Error fetching dashboard data:", error);
+        console.warn("Error fetching dashboard data:", error);
       } finally {
         setLoading(false);
       }

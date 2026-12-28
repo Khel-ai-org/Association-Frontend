@@ -109,7 +109,7 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
           setGrounds(data);
         }
       } catch (error) {
-        console.error('Error fetching grounds:', error);
+        console.warn('Error fetching grounds:', error);
       }
     };
 
@@ -140,7 +140,7 @@ export default function EditTournamentModal({ isOpen, onClose, onUpdated, tourna
           setScheduledDays(days);
         }
       } catch (error) {
-        console.error('Error checking existing fixtures:', error);
+        console.warn('Error checking existing fixtures:', error);
       }
     };
 

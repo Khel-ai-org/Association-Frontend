@@ -240,7 +240,7 @@ export default function TeamSquadPage({ tournamentId, teamId }: TeamSquadPagePro
           }))
         );
       } catch (err) {
-        console.error('Error fetching players:', err);
+        console.warn('Error fetching players:', err);
       }
     }
   }, [tournamentId]);
@@ -289,7 +289,7 @@ export default function TeamSquadPage({ tournamentId, teamId }: TeamSquadPagePro
         setMatchId(mId);
         await fetchSavedSquad(team.name || '');
       } catch (err) {
-        console.error('Error loading squad:', err);
+        console.warn('Error loading squad:', err);
         setError('Could not load the team. Please try again.');
       } finally {
         setLoading(false);
@@ -408,7 +408,7 @@ export default function TeamSquadPage({ tournamentId, teamId }: TeamSquadPagePro
       await loadAvailablePlayers();
       setShowSuccess(true);
     } catch (err) {
-      console.error('Error saving squad:', err);
+      console.warn('Error saving squad:', err);
       setError(friendlyError(controller.signal.aborted ? 'request timed out' : 'failed to fetch'));
     } finally {
       clearTimeout(slowTimer);

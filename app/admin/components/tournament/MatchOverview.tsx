@@ -36,7 +36,7 @@ const MatchOverview: React.FC<MatchOverviewProps> = ({ matchId }) => {
           setMatch(data);
         }
       } catch (error) {
-        console.error("Error fetching match:", error);
+        console.warn("Error fetching match:", error);
       } finally {
         setLoading(false);
       }

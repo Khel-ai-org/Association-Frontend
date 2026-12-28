@@ -32,7 +32,7 @@ export const Operators = () => {
       const result = await response.json();
       if (result.success) setOperators(result.data);
     } catch (err) {
-      console.error("Failed to fetch operators", err);
+      console.warn("Failed to fetch operators", err);
     } finally {
       setLoading(false);
     }
@@ -90,7 +90,7 @@ export const Operators = () => {
         setIsEditModalOpen(false);
       }
     } catch (err) {
-      console.error("Update failed", err);
+      console.warn("Update failed", err);
     }
   };
 
@@ -112,7 +112,7 @@ export const Operators = () => {
         setDeleteError(data?.message || "Could not delete this operator.");
       }
     } catch (err) {
-      console.error("Delete failed", err);
+      console.warn("Delete failed", err);
       setDeleteError("Could not delete this operator.");
     }
   };

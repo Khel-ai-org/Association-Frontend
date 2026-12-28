@@ -120,7 +120,7 @@ const EditGroundModal = ({
           });
         }
       } catch (err) {
-        console.error(err);
+        console.warn(err);
       } finally {
         setLoading(false);
       }
@@ -431,7 +431,7 @@ export const GroundPage: React.FC = () => {
         setGrounds(await response.json());
       }
     } catch (error) {
-      console.error("Error fetching grounds:", error);
+      console.warn("Error fetching grounds:", error);
     } finally {
       setLoading(false);
     }
@@ -460,7 +460,7 @@ export const GroundPage: React.FC = () => {
         setDeleteError(data?.message || "Could not delete this ground.");
       }
     } catch (err) {
-      console.error(err);
+      console.warn(err);
       setDeleteError("Could not delete this ground.");
     }
   };

@@ -142,7 +142,7 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
           setTournament(data);
         }
       } catch (error) {
-        console.error("Error fetching tournament details:", error);
+        console.warn("Error fetching tournament details:", error);
       }
     };
 
@@ -185,7 +185,7 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
         setFixtures(restricted && !isTournamentAssigned(id) ? all.filter((f) => isMatchAssigned(f.match_id)) : all);
       }
     } catch (error) {
-      console.error("Error fetching fixtures:", error);
+      console.warn("Error fetching fixtures:", error);
     } finally {
       setLoading(false);
     }

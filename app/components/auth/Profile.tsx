@@ -108,7 +108,7 @@ export default function ProfileForm({ onComplete, onPendingApproval }: ProfileFo
           }
         }
       } catch (error) {
-        console.error("Failed to fetch user data:", error);
+        console.warn("Failed to fetch user data:", error);
       } finally {
         setLoading(false);
       }
@@ -267,7 +267,7 @@ export default function ProfileForm({ onComplete, onPendingApproval }: ProfileFo
         }
       }
     } catch (error) {
-      console.error("Submit error:", error);
+      console.warn("Submit error:", error);
       triggerToast("A network error occurred. Please try again.", "error");
     } finally {
       setIsSubmitting(false);
@@ -521,7 +521,7 @@ export default function ProfileForm({ onComplete, onPendingApproval }: ProfileFo
 //           if (res.profileImage) setPreviewUrl(res.profileImage);
 //         }
 //       } catch (error) {
-//         console.error("Failed to fetch user data:", error);
+//         console.warn("Failed to fetch user data:", error);
 //       } finally {
 //         setLoading(false);
 //       }
@@ -577,7 +577,7 @@ export default function ProfileForm({ onComplete, onPendingApproval }: ProfileFo
 //         alert("Update failed: " + result.message);
 //       }
 //     } catch (error) {
-//       console.error("Submit error:", error);
+//       console.warn("Submit error:", error);
 //       alert("An error occurred while updating.");
 //     } finally {
 //       setIsSubmitting(false);

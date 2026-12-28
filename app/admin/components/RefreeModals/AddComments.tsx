@@ -50,7 +50,7 @@ const matchDetails = Array.isArray(matchData) ? matchData[0] : matchData;
       setCommentText("");
       onClose();
     } catch (err) {
-      console.error(err);
+      console.warn(err);
       setError("Failed to save comment. Try again.");
     } finally {
       setLoading(false);
@@ -175,7 +175,7 @@ export const MrJudgementModal: React.FC<MrJudgementModalProps> = ({
       onConfirm(judgement);
       onClose();
     } catch (err) {
-      console.error(err);
+      console.warn(err);
       setError("Failed to save judgement. Try again.");
     } finally {
       setLoading(false);

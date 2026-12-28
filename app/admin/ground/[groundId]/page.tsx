@@ -42,7 +42,7 @@ export default function GroundTournamentsPage() {
         }
         setGround(await res.json());
       } catch (err) {
-        console.error('Error loading ground:', err);
+        console.warn('Error loading ground:', err);
         setGroundError(true);
       }
     };

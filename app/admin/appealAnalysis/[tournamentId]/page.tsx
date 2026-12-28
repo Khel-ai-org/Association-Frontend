@@ -295,7 +295,7 @@ export default function AppealAnalysisPage() {
           setUser(data);
         }
       } catch (error) {
-        console.error("Error fetching user data:", error);
+        console.warn("Error fetching user data:", error);
       }
     };
     fetchUser();
@@ -324,7 +324,7 @@ export default function AppealAnalysisPage() {
       setAppeals(json.data || []);
       setUmpirePerformance(Array.isArray(json.umpire_performance) ? json.umpire_performance : []);
     } catch (err: any) {
-      console.error("Failed to fetch appeal analysis:", err);
+      console.warn("Failed to fetch appeal analysis:", err);
       setLoadError(err.message || "Failed to load appeal analysis");
     } finally {
       setLoading(false);
@@ -359,7 +359,7 @@ export default function AppealAnalysisPage() {
       setScoringTournamentId(scoringTournamentId);
       await fetchAppealData(scoringTournamentId);
     } catch (err: any) {
-      console.error("Failed to resolve scoring tournament id:", err);
+      console.warn("Failed to resolve scoring tournament id:", err);
       setLoadError(err.message || "Failed to load tournament");
       setLoading(false);
     }
@@ -534,7 +534,7 @@ export default function AppealAnalysisPage() {
         alert(json?.message || "Failed to post comment");
       }
     } catch (err) {
-      console.error("Error posting comment:", err);
+      console.warn("Error posting comment:", err);
     } finally {
       setSubmittingComment(false);
     }
@@ -571,7 +571,7 @@ export default function AppealAnalysisPage() {
       setJudgementChoice("");
       if (scoringTournamentId) fetchAppealData(scoringTournamentId);
     } catch (err) {
-      console.error("Error posting umpire judgement:", err);
+      console.warn("Error posting umpire judgement:", err);
       setJudgementError(friendlyError("failed to fetch"));
     } finally {
       setSubmittingJudgement(false);

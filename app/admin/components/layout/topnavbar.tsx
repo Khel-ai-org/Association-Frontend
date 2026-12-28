@@ -65,7 +65,7 @@ const socketRef = useRef<Socket | null>(null);
           setUser(data);
         }
       } catch (error) {
-        console.error("Error fetching navbar user data:", error);
+        console.warn("Error fetching navbar user data:", error);
       }
     };
     fetchUser();
@@ -87,7 +87,7 @@ const socketRef = useRef<Socket | null>(null);
         setUnreadCount(data.unreadCount);
       }
     } catch (err) {
-      console.error("Failed to fetch notifications", err);
+      console.warn("Failed to fetch notifications", err);
     }
   };
 
@@ -123,7 +123,7 @@ const handleMarkAllRead = async () => {
     setUnreadCount(0);
     setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true, read: true })));
   } catch (err) {
-    console.error("Failed to mark notifications as read", err);
+    console.warn("Failed to mark notifications as read", err);
   }
 };
   // Close dropdown or search modal on outside click
@@ -161,10 +161,10 @@ const handleMarkAllRead = async () => {
       //  Redirect to login page
       window.location.href = '/'; 
     } else {
-      console.error("Logout failed on server");
+      console.warn("Logout failed on server");
     }
   } catch (error) {
-    console.error("Error during logout:", error);
+    console.warn("Error during logout:", error);
   }
 };
 

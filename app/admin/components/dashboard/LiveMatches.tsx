@@ -95,7 +95,7 @@ export default function LiveMatches() {
                 const fixtures: Fixture[] = Array.isArray(data) ? data : data?.matches || [];
                 return fixtures.map((fixture) => ({ fixture, tournament: t }));
               } catch (error) {
-                console.error(`Failed to fetch fixtures for tournament ${t.id}:`, error);
+                console.warn(`Failed to fetch fixtures for tournament ${t.id}:`, error);
                 return [];
               }
             })
@@ -170,7 +170,7 @@ export default function LiveMatches() {
         });
         setDashboardMatches(flattened);
       } catch (error) {
-        console.error("Failed to fetch live/upcoming matches:", error);
+        console.warn("Failed to fetch live/upcoming matches:", error);
         setLoadError('Could not load matches. Please check your internet connection and refresh the page.');
       } finally {
         setLoading(false);

@@ -1006,7 +1006,7 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
           setBalls2(data.balls || []);
         }
       } catch (err) {
-        console.error("Player stats fetch error:", err);
+        console.warn("Player stats fetch error:", err);
       } finally {
         setLoading(false);
       }
@@ -1031,7 +1031,7 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
         const arr = toScorecardArray(await res.json());
         if (!cancelled && arr.length > 0) setFilteredScorecard(arr[0]);
       } catch (err) {
-        console.error("Filtered scorecard fetch error:", err);
+        console.warn("Filtered scorecard fetch error:", err);
       }
     })();
     return () => { cancelled = true; };
@@ -1095,7 +1095,7 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
           setTournamentPlayerStats(json);
         }
       } catch (err) {
-        console.error("Player tournament stats fetch error:", err);
+        console.warn("Player tournament stats fetch error:", err);
       }
     };
     fetchTournamentPlayerStats();
@@ -1125,7 +1125,7 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
           setHistoryState('error');
         }
       } catch (err) {
-        console.error("Player history fetch error:", err);
+        console.warn("Player history fetch error:", err);
         setHistoryState('error');
       }
     };
@@ -1160,7 +1160,7 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
           setRecentFormBowling(Array.isArray(json?.data?.bowling?.matches) ? json.data.bowling.matches : []);
         }
       } catch (err) {
-        console.error("Player recent-form fetch error:", err);
+        console.warn("Player recent-form fetch error:", err);
       }
     };
     fetchRecentForm();
@@ -1183,7 +1183,7 @@ export const PlayerMatchStats: React.FC<PlayerMatchStatsProps> = ({ matchId, pla
           setOpponents(list);
         }
       } catch (err) {
-        console.error("Player opponents fetch error:", err);
+        console.warn("Player opponents fetch error:", err);
       }
     };
     fetchOpponents();

@@ -113,7 +113,7 @@ const TournamentList: React.FC<TournamentListProps> = ({ groundId }) => {
           setTournaments(sorted);
         }
       } catch (error) {
-        console.error("Error fetching tournaments:", error);
+        console.warn("Error fetching tournaments:", error);
         setLoadError('Could not reach the server. Please check your internet connection and try again.');
       } finally {
         if (!stale) setLoading(false);

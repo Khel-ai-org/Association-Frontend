@@ -12,6 +12,9 @@ const BASES = [
 
 export const isNgrokBackend = BASES.some((b) => /ngrok/i.test(b));
 
+// Window event that opens the "permission needed" popup (app/admin/components/PermissionPopup.tsx)
+export const PERMISSION_EVENT = "permission-denied";
+
 let installed = false;
 
 export const installBackendFetch = () => {
@@ -26,6 +29,13 @@ export const installBackendFetch = () => {
 
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
     if (isNgrokBackend) headers.set("ngrok-skip-browser-warning", "true");
-    return originalFetch(input, { ...init, credentials: init?.credentials ?? "include", headers });
+    return originalFetch(input, { ...init, credentials: init?.credentials ?? "include", headers }).then(async (res) => {
+      if (res.status === 403) {
+        // clone() so the caller can still read the body
+        const body = await res.clone().json().catch(() => null);
+        if (body?.code === "FORBIDDEN") window.dispatchEvent(new Event(PERMISSION_EVENT));
+      }
+      return res;
+    });
   };
 };
