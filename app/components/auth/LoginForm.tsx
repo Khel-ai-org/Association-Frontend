@@ -184,7 +184,7 @@
 //                 const data = await res.json();
 //                 if (res.ok) onSuccess(!data.user.phone,email);
 //               } catch (err) {
-//                 console.error("Google login fetch error", err);
+//                 console.warn("Google login fetch error", err);
 //               }
 //             }}
             
@@ -450,7 +450,7 @@ export default function LoginForm({ onSuccess, onPendingApproval, onUnverifiedEm
                   alert(data.message || "Google login failed");
                 }
               } catch (err) {
-                console.error("Google login fetch error", err);
+                console.warn("Google login fetch error", err);
               }
             }}
           />

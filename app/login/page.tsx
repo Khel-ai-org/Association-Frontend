@@ -63,7 +63,7 @@ function isApproved(user: any): boolean {
 function goToDestination(router: ReturnType<typeof useRouter>, role: string | null, user?: any) {
   if (isTakneekRole(role)) {
     goToTakneek().catch((err) => {
-      console.error(err);
+      console.warn(err);
       alert("Could not open the Takneek dashboard. Please try again.");
     });
   } else if (user ? isScorerOnly(user) : role === "scorer") {
@@ -144,7 +144,7 @@ export default function LoginPage() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email }),
-    }).catch((err) => console.error("Failed to resend OTP", err));
+    }).catch((err) => console.warn("Failed to resend OTP", err));
   };
 
   return (

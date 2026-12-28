@@ -45,7 +45,8 @@ const emit = (level: Level, scope: string, message: string, data?: unknown) => {
   if (!isEnabled()) return;
   const time = new Date().toISOString().slice(11, 23);
   const prefix = `[${time}] [${scope}] ${message}`;
-  const fn = level === 'debug' ? console.debug : level === 'info' ? console.info : level === 'warn' ? console.warn : console.error;
+  // Handled errors print as warnings: console.error raises the red "Issue" badge of the Next.js dev overlay.
+  const fn = level === 'debug' ? console.debug : level === 'info' ? console.info : level === 'warn' ? console.warn : console.warn;
   if (data === undefined) fn(prefix);
   else fn(prefix, redact(data));
 };

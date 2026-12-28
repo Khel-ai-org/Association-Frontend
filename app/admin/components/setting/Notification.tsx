@@ -109,7 +109,7 @@ export const NotificationSettingPage: React.FC = () => {
           });
         }
       } catch (error) {
-        console.error("Failed to fetch notification settings:", error);
+        console.warn("Failed to fetch notification settings:", error);
       } finally {
         setLoading(false);
       }
@@ -134,7 +134,7 @@ export const NotificationSettingPage: React.FC = () => {
         setTimeout(() => setSaveSuccess(false), 3000);
       }
     } catch (error) {
-      console.error("Failed to save notification settings:", error);
+      console.warn("Failed to save notification settings:", error);
     } finally {
       setSaving(false);
     }

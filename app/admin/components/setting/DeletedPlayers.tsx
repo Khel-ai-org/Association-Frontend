@@ -40,7 +40,7 @@ export const DeletedPlayersPage: React.FC = () => {
       const list = Array.isArray(data) ? data : data?.data || data?.items || data?.players || [];
       setPlayers(Array.isArray(list) ? list : []);
     } catch (error) {
-      console.error('Failed to load deleted players:', error);
+      console.warn('Failed to load deleted players:', error);
       setPopup({ type: 'error', title: 'Could not load deleted players', message: 'Please check your internet connection and try again.' });
     } finally {
       setLoading(false);
@@ -67,7 +67,7 @@ export const DeletedPlayersPage: React.FC = () => {
         setPopup({ type: 'error', title: 'Could not restore player', message });
       }
     } catch (error) {
-      console.error('Restore failed:', error);
+      console.warn('Restore failed:', error);
       setPopup({ type: 'error', title: 'Could not restore player', message: 'Could not reach the server. Please check your internet connection and try again.' });
     } finally {
       setRestoringId(null);

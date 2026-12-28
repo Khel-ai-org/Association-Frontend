@@ -164,7 +164,7 @@ const toggleFullscreen = () => {
       setBallDetailsData(data.ball);
       setBallDetailsStatus("ready");
     } catch (err) {
-      console.error("Failed to fetch ball details:", err);
+      console.warn("Failed to fetch ball details:", err);
       setBallDetailsStatus("error");
     }
   };
@@ -374,7 +374,7 @@ useEffect(() => {
           console.warn("Video play interrupted, which is expected.");
         } else {
           // Log other unexpected errors
-          console.error("Playback failed:", error);
+          console.warn("Playback failed:", error);
         }
       });
       setIsPlaying(true);
@@ -467,7 +467,7 @@ useEffect(() => {
         },
       ]);
     } catch (error) {
-      console.error("Biomechanics fetch failed:", error);
+      console.warn("Biomechanics fetch failed:", error);
     }
   };
 
@@ -511,7 +511,7 @@ useEffect(() => {
 //       throw new Error(`Server responded with ${response.status}`);
 //     }
 //   } catch (error) {
-//     console.error("❌ Error:", error);
+//     console.warn("❌ Error:", error);
 //     setAnalysisStatus("error");
 //     setStatusMsg("Failed to connect to analysis server.");
 //     setTimeout(() => setAnalysisStatus("idle"), 4000);
@@ -1092,7 +1092,7 @@ export default BallAnalyticsPage;
 //             setMatchData(data);
 //           }
 //         } catch (error) {
-//           console.error("Error fetching match:", error);
+//           console.warn("Error fetching match:", error);
 //         } finally {
 //           setLoading(false);
 //         }
@@ -1789,7 +1789,7 @@ export default BallAnalyticsPage;
 //           setSyncData(data);
 //         }
 //       } catch (error) {
-//         console.error("Error fetching data:", error);
+//         console.warn("Error fetching data:", error);
 //       } finally {
 //         setLoading(false);
 //       }

@@ -201,7 +201,7 @@ export default function DashboardStats() {
           ];
           setStatsData(combined);
         } catch (error) {
-          console.error("Failed to fetch stats:", error);
+          console.warn("Failed to fetch stats:", error);
           setLoadError('Could not reach the server. Please check your internet connection and try again.');
         } finally {
           setLoading(false);

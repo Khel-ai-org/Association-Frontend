@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react";
 import { installBackendFetch } from "@/lib/backendFetch";
 import { goToTakneek, isTakneekRole } from "@/lib/takneek";
 import { goToScoring, isScorerOnly } from "@/lib/landing";
+import PermissionPopup from "./components/PermissionPopup";
 import { CurrentUserProvider } from "./context/CurrentUserContext";
 import type { CurrentUser } from "./types/rbac";
 
@@ -61,7 +62,7 @@ export default function AdminDashboardLayout({
             }
           } else {
             // If they are logged in but NOT an association (e.g 'player')
-            console.error("Access denied: Invalid user type");
+            console.warn("Access denied: Invalid user type");
             router.push("/unauthorized");
           }
         } else {
@@ -69,7 +70,7 @@ export default function AdminDashboardLayout({
           router.push("/");
         }
       } catch (error) {
-        console.error("Auth check failed:", error);
+        console.warn("Auth check failed:", error);
         router.push("/");
       } finally {
         setIsLoading(false);
@@ -96,6 +97,7 @@ export default function AdminDashboardLayout({
 
   return (
     <CurrentUserProvider user={currentUser}>
+      <PermissionPopup />
       <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
         <header className="sticky top-0 z-50 w-full bg-white shadow-sm shadow-slate-100">
           <Navbar />

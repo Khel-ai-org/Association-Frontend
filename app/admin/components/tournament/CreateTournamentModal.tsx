@@ -90,7 +90,7 @@ export default function CreateTournamentModal({ isOpen, onClose, onCreated }: Cr
           setGrounds(data);
         }
       } catch (error) {
-        console.error('Error fetching grounds:', error);
+        console.warn('Error fetching grounds:', error);
       }
     };
 

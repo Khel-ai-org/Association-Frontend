@@ -36,7 +36,7 @@ export const Setting = () => {
           setRole((data.role || '').toLowerCase());
         }
       } catch (error) {
-        console.error('Failed to load role:', error);
+        console.warn('Failed to load role:', error);
       }
     };
     fetchRole();

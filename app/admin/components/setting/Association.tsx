@@ -187,7 +187,7 @@ export const AssociationPage: React.FC = () => {
           resolvedAssociationName = meData.associationName || "";
         }
       } catch (error) {
-        console.error('Failed to load role:', error);
+        console.warn('Failed to load role:', error);
       }
 
       try {
@@ -212,7 +212,7 @@ export const AssociationPage: React.FC = () => {
           });
         }
       } catch (error) {
-        console.error("Failed to fetch settings:", error);
+        console.warn("Failed to fetch settings:", error);
       } finally {
         setLoading(false);
       }
@@ -239,7 +239,7 @@ export const AssociationPage: React.FC = () => {
         setTimeout(() => setSaveSuccess(false), 3000);
       }
     } catch (error) {
-      console.error("Failed to save setting:", error);
+      console.warn("Failed to save setting:", error);
     } finally {
       setSaving(false);
     }

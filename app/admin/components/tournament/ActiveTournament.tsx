@@ -129,7 +129,7 @@ export default function ActiveTournaments() {
 
       setTournaments(sortedData);
     } catch (error) {
-      console.error("Failed to fetch tournaments:", error);
+      console.warn("Failed to fetch tournaments:", error);
     } finally {
       setLoading(false);
     }

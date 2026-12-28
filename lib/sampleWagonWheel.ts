@@ -226,7 +226,7 @@ export const buildWagonWheelDataFromApiResponse = (
   theme: string = 'dark'
 ): WagonWheelData => {
   if (!response || !Array.isArray(response.wagon_wheel)) {
-    console.error('[WagonWheel] Unexpected API response shape (no wagon_wheel array):', response);
+    console.warn('[WagonWheel] Unexpected API response shape (no wagon_wheel array):', response);
     throw new Error('Wagon wheel response is missing the expected "wagon_wheel" array');
   }
 

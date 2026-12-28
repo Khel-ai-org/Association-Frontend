@@ -170,7 +170,7 @@ export const AccountPage: React.FC = () => {
               if (assocData?.cricketAssociationName) associationName = assocData.cricketAssociationName;
             }
           } catch (assocError) {
-            console.error("Failed to load association name:", assocError);
+            console.warn("Failed to load association name:", assocError);
           }
           if (!associationName) associationName = data.associationName || "";
 
@@ -195,7 +195,7 @@ export const AccountPage: React.FC = () => {
           }
         }
       } catch (error) {
-        console.error("Failed to load user data:", error);
+        console.warn("Failed to load user data:", error);
       } finally {
         setLoading(false);
       }
@@ -293,7 +293,7 @@ export const AccountPage: React.FC = () => {
         alert("Update failed: " + resJson.message);
       }
     } catch (error) {
-      console.error("Failed to save settings:", error);
+      console.warn("Failed to save settings:", error);
     } finally {
       setSaving(false);
     }

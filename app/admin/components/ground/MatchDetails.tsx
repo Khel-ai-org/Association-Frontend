@@ -241,7 +241,7 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
       setWagonWheelData(data);
       setIsWagonWheelOpen(true);
     } catch (err: any) {
-      console.error('[WagonWheel] Failed to load:', err);
+      console.warn('[WagonWheel] Failed to load:', err);
       setWagonWheelError(err.message || 'Failed to load wagon wheel data');
     } finally {
       setIsWagonWheelLoading(false);
@@ -388,7 +388,7 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
       console.log("Fetched Appeals Data:", data);
       return data;
     } catch (err) {
-      console.error("Appeals Fetch Error:", err);
+      console.warn("Appeals Fetch Error:", err);
       return [];
     }
   };
@@ -418,7 +418,7 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
         setCocCases(data.coc_cases);
       }
     } catch (err) {
-      console.error("Error fetching CoC actions:", err);
+      console.warn("Error fetching CoC actions:", err);
     } finally {
       if (!silent) setIsCocLoading(false);
     }
@@ -436,7 +436,7 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
       console.log("Fetched Suspects:", data);
       setSuspects(Array.isArray(data?.suspects) ? data.suspects : []);
     } catch (err) {
-      console.error("Error fetching suspects:", err);
+      console.warn("Error fetching suspects:", err);
     } finally {
       if (!silent) setIsSuspectLoading(false);
     }
@@ -466,7 +466,7 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
       const list = data?.celebrations ?? data?.key_moments ?? data?.data;
       setKeyMoments(Array.isArray(list) ? list : []);
     } catch (err) {
-      console.error("Error fetching key moments:", err);
+      console.warn("Error fetching key moments:", err);
     } finally {
       if (!silent) setIsKeyMomentLoading(false);
     }
@@ -502,7 +502,7 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
             setMatchMeta(mJson?.data ?? mJson?.match ?? mJson);
           }
         } catch (err) {
-          console.error("Error fetching match meta:", err);
+          console.warn("Error fetching match meta:", err);
         }
 
         if (sRes.ok) {
@@ -520,7 +520,7 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
           }
         }
       } catch (err) {
-        console.error("Fetch Error:", err);
+        console.warn("Fetch Error:", err);
       } finally {
         setLoading(false);
       }
@@ -550,7 +550,7 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
         console.log("Match ground:", found ?? null);
         setMatchGround(found ?? null);
       } catch (err) {
-        console.error("Error fetching match ground:", err);
+        console.warn("Error fetching match ground:", err);
       }
     })();
   }, [matchMeta]);
@@ -577,7 +577,7 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
           setSelectedBallData(balls.length > 0 ? balls[0] : null);
         }
       } catch (err) {
-        console.error("Ball Fetch Error:", err);
+        console.warn("Ball Fetch Error:", err);
       }
     };
     fetchBalls();
@@ -600,7 +600,7 @@ const MatchAnalysis: React.FC<MatchAnalysisProps> = ({ matchId, externalActiveTa
           setTrajectoryBallIds(new Set((data.data || []).map((t: { ball_id: number }) => Number(t.ball_id))));
         }
       } catch (err) {
-        console.error("Trajectory balls fetch error:", err);
+        console.warn("Trajectory balls fetch error:", err);
       }
     };
     fetchTrajectoryBalls();
@@ -2426,7 +2426,7 @@ export default MatchAnalysis;
 //     return data;
     
 //   } catch (err) {
-//     console.error("Appeals Fetch Error:", err);
+//     console.warn("Appeals Fetch Error:", err);
 //     return [];
 //   }
 // };
@@ -2472,7 +2472,7 @@ export default MatchAnalysis;
 // }
 //         }
 //       } catch (err) {
-//         console.error("Fetch Error:", err);
+//         console.warn("Fetch Error:", err);
 //       } finally {
 //         setLoading(false);
 //       }
@@ -2503,7 +2503,7 @@ export default MatchAnalysis;
 //           if (balls.length > 0) setSelectedBallData(balls[0]);
 //         }
 //       } catch (err) {
-//         console.error("Ball Fetch Error:", err);
+//         console.warn("Ball Fetch Error:", err);
 //       }
 //     };
 //     fetchBalls();

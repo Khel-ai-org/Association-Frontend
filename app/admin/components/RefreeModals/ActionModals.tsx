@@ -91,7 +91,7 @@ export const RefereeActionModal: React.FC<RefereeActionModalProps> = ({
         }
       })
       .catch((err) => {
-        console.error("Failed to fetch squad template:", err);
+        console.warn("Failed to fetch squad template:", err);
         // Fallback to matchData players
         const teamInnings = matchDetails?.innings_1?.team_name === cocTeam ? matchDetails?.innings_1 : matchDetails?.innings_2;
         const batsmenNames = teamInnings?.batsmen?.map((b: any) => b.name) || [];
@@ -182,7 +182,7 @@ export const RefereeActionModal: React.FC<RefereeActionModalProps> = ({
       const cocVideos = (ball.videos || []).filter((v) => ['coc', 'appeal', 'suspect', 'key_moments'].includes(String(v.video_source)));
       setServerVideos(flattenBallVideos(cocVideos));
     } catch (err: any) {
-      console.error('[ball videos fetch error]', err);
+      console.warn('[ball videos fetch error]', err);
       setVideosLoadError(err.message || 'Failed to load uploaded videos');
     } finally {
       setIsLoadingVideos(false);
@@ -239,7 +239,7 @@ export const RefereeActionModal: React.FC<RefereeActionModalProps> = ({
       setVideoItems(prev => prev.filter(v => v.id !== item.id));
       await loadBallVideos();
     } catch (err: any) {
-      console.error("[video upload error]", err);
+      console.warn("[video upload error]", err);
       setVideoItems(prev => prev.map(v => v.id === item.id ? {
         ...v,
         status: 'error',
@@ -322,7 +322,7 @@ export const RefereeActionModal: React.FC<RefereeActionModalProps> = ({
       await deleteCocVideoClip(matchId, video.recordId, video.clipLabel);
       await loadBallVideos();
     } catch (err: any) {
-      console.error('[delete video error]', err);
+      console.warn('[delete video error]', err);
       setVideosLoadError(err.message || 'Failed to delete video');
     } finally {
       setDeletingClipKeys(prev => {
@@ -431,7 +431,7 @@ export const RefereeActionModal: React.FC<RefereeActionModalProps> = ({
       });
       onClose();
     } catch (err) {
-      console.error(err);
+      console.warn(err);
       setError("Failed to save Code of Conduct details.");
     } finally {
       setLoading(false);
@@ -486,7 +486,7 @@ export const RefereeActionModal: React.FC<RefereeActionModalProps> = ({
       });
       onClose();
     } catch (err) {
-      console.error(err);
+      console.warn(err);
       setError("Failed to save suspect details.");
     } finally {
       setLoading(false);
@@ -531,7 +531,7 @@ export const RefereeActionModal: React.FC<RefereeActionModalProps> = ({
       });
       onClose();
     } catch (err) {
-      console.error(err);
+      console.warn(err);
       setError("Failed to save key moment.");
     } finally {
       setLoading(false);
@@ -618,7 +618,7 @@ export const RefereeActionModal: React.FC<RefereeActionModalProps> = ({
       resetAppealForm();
       onClose();
     } catch (error) {
-      console.error("Error submitting appeal:", error);
+      console.warn("Error submitting appeal:", error);
       setError("Failed to save appeal details.");
     } finally {
       setLoading(false);

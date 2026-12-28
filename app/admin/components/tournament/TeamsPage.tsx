@@ -94,7 +94,7 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
         setTournament(data);
       }
     } catch (error) {
-      console.error('Error fetching tournament:', error);
+      console.warn('Error fetching tournament:', error);
     }
   }, [tournamentId]);
 
@@ -119,7 +119,7 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
         setTeams(Array.isArray(data) ? data : data?.teams || []);
       }
     } catch (error) {
-      console.error('Error fetching teams:', error);
+      console.warn('Error fetching teams:', error);
     } finally {
       setLoadingTeams(false);
     }
@@ -148,7 +148,7 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
         setFixtureList(list);
       }
     } catch (error) {
-      console.error('Error checking existing fixtures:', error);
+      console.warn('Error checking existing fixtures:', error);
     }
   }, []);
 
@@ -174,7 +174,7 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
         setStandings(list.map(normalizeStanding));
       }
     } catch (error) {
-      console.error('Error fetching standings:', error);
+      console.warn('Error fetching standings:', error);
     } finally {
       setLoadingStandings(false);
     }
@@ -231,7 +231,7 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
       fetchStandings(tournamentId);
       setTeamStatus({ type: 'success', title: 'Team Updated', message: `The team is now named "${name}".` });
     } catch (error) {
-      console.error('Error updating team:', error);
+      console.warn('Error updating team:', error);
       setTeamActionError(friendlyError('failed to fetch'));
     } finally {
       setTeamActionBusy(false);
@@ -258,7 +258,7 @@ export default function TeamsPage({ tournamentId }: TeamsPageProps) {
       fetchStandings(tournamentId);
       setTeamStatus({ type: 'success', title: 'Team Deleted', message: `"${deletedName}" has been removed from the tournament.` });
     } catch (error) {
-      console.error('Error deleting team:', error);
+      console.warn('Error deleting team:', error);
       setTeamActionError(friendlyError('failed to fetch'));
     } finally {
       setTeamActionBusy(false);

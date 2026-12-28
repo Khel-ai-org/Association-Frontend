@@ -39,7 +39,7 @@ export default function TournamentDetails() {
         hasMatches = fixtures.length > 0;
       }
     } catch (error) {
-      console.error("Failed to check tournament matches:", error);
+      console.warn("Failed to check tournament matches:", error);
     }
     router.push(`/admin/tournament/${id}/${hasMatches || !canManageTeams ? 'matches' : 'teams'}`);
   };
@@ -60,10 +60,10 @@ export default function TournamentDetails() {
         const json = await response.json();
         setTournaments(json.data);
       } else if (response.status === 403) {
-        console.error("Access Denied: your account is not yet approved.");
+        console.warn("Access Denied: your account is not yet approved.");
       }
     } catch (error) {
-      console.error("Failed to fetch operator tournament details:", error);
+      console.warn("Failed to fetch operator tournament details:", error);
     } finally {
       setLoading(false);
     }

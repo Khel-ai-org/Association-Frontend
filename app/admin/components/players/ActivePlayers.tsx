@@ -330,7 +330,7 @@ const ActivePlayers = () => {
         );
       }
     } catch (error) {
-      console.error("Failed to fetch players", error);
+      console.warn("Failed to fetch players", error);
       setErrorInfo({ title: 'Could not load players', message: 'We could not load the players list. Please check your internet connection and refresh the page.' });
     } finally {
       setPlayersLoaded(true);
@@ -362,7 +362,7 @@ const ActivePlayers = () => {
         setAllPlayers(resolvedList);
       }
     } catch (error) {
-      console.error("Failed to fetch all players", error);
+      console.warn("Failed to fetch all players", error);
     }
   };
 
@@ -383,7 +383,7 @@ const ActivePlayers = () => {
         }
       }
     } catch (error) {
-      console.error("Failed to fetch seasons", error);
+      console.warn("Failed to fetch seasons", error);
     }
   };
 
@@ -404,7 +404,7 @@ const ActivePlayers = () => {
         });
       }
     } catch (error) {
-      console.error("Failed to fetch dashboard stats", error);
+      console.warn("Failed to fetch dashboard stats", error);
     }
   };
 
@@ -423,7 +423,7 @@ const ActivePlayers = () => {
       const resolvedList = data?.data || data;
       if (Array.isArray(resolvedList)) setDistricts(resolvedList);
     } catch (error) {
-      console.error("Failed to fetch districts", error);
+      console.warn("Failed to fetch districts", error);
     }
   };
 
@@ -439,7 +439,7 @@ const ActivePlayers = () => {
       const resolvedList = data?.data || data;
       if (Array.isArray(resolvedList)) setClubs(resolvedList);
     } catch (error) {
-      console.error("Failed to fetch clubs", error);
+      console.warn("Failed to fetch clubs", error);
     }
   };
 
@@ -453,7 +453,7 @@ const ActivePlayers = () => {
       const resolvedList = data?.data || data;
       setRegisterClubs(Array.isArray(resolvedList) ? resolvedList : []);
     } catch (error) {
-      console.error("Failed to fetch clubs for registration", error);
+      console.warn("Failed to fetch clubs for registration", error);
       setRegisterClubs([]);
     } finally {
       setRegisterClubsLoading(false);

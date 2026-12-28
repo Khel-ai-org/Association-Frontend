@@ -114,7 +114,7 @@ export default function CricketGround({ selectedGroundId }: CricketGroundProps) 
         setErrorInfo({ title: 'Could not load grounds', message: await apiErrorMessage(response, 'We could not load the grounds list. Please refresh the page.') });
       }
     } catch (error) {
-      console.error("Error fetching grounds:", error);
+      console.warn("Error fetching grounds:", error);
       setErrorInfo({ title: 'Could not load grounds', message: await apiErrorMessage(null, '') });
     } finally {
       setLoading(false);

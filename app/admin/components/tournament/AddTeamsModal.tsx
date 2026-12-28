@@ -60,7 +60,7 @@ export default function AddTeamsModal({ isOpen, onClose, tournamentId, teamCount
           setExistingTeams(Array.isArray(data) ? data : data?.teams || []);
         }
       } catch (err) {
-        console.error('Error fetching existing teams:', err);
+        console.warn('Error fetching existing teams:', err);
       }
     };
 
@@ -172,7 +172,7 @@ export default function AddTeamsModal({ isOpen, onClose, tournamentId, teamCount
             : ''
         );
       } catch (err) {
-        console.error('Error parsing file:', err);
+        console.warn('Error parsing file:', err);
         setError('Could not read that file. Try a .csv, .xls, or .xlsx export.');
       }
     };
