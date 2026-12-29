@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Check } from 'lucide-react';
+import { PitchMapModal } from './PitchMapModal';
+import { BeehiveModal } from './BeehiveModal';
 
 // The scorecard endpoint (`/api/v1/matches/:matchId/scorecard`, already fetched
 // by MatchDetails.tsx and passed down here) returns an ARRAY: index 0 is the
@@ -305,7 +307,55 @@ const PlayerLink: React.FC<{ matchId: string; name: string; player?: PlayerFlags
   );
 };
 
-const BattingTable: React.FC<{ batsmen: Batsman[]; matchId: string }> = ({ batsmen, matchId }) => (
+// The chart buttons beside batters and bowlers: an icon and its name, so each reads at a glance.
+const CHART_BUTTON = "inline-flex items-center gap-1.5 h-7 pl-2 pr-2.5 rounded-full bg-white border border-slate-200 text-[12px] font-semibold leading-none text-slate-700 whitespace-nowrap cursor-pointer transition-colors hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500";
+
+// Beehive button shown next to each batter: the stumps with balls around them.
+const BeehiveIcon: React.FC<{ batterName: string; onClick: () => void }> = ({ batterName, onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className={CHART_BUTTON}
+    aria-label={`Beehive for ${batterName}`}
+  >
+    <svg viewBox="0 0 20 20" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" aria-hidden="true">
+      <line x1="8" y1="9" x2="8" y2="18" />
+      <line x1="10" y1="9" x2="10" y2="18" />
+      <line x1="12" y1="9" x2="12" y2="18" />
+      <line x1="7.5" y1="8.6" x2="12.5" y2="8.6" />
+      <line x1="2" y1="18.4" x2="18" y2="18.4" />
+      <circle cx="4.5" cy="6" r="1.3" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="4" r="1.3" fill="currentColor" stroke="none" />
+      <circle cx="10" cy="3.2" r="1.3" fill="currentColor" stroke="none" />
+      <circle cx="15.5" cy="11.5" r="1.3" fill="currentColor" stroke="none" />
+    </svg>
+    <span>Beehive</span>
+  </button>
+);
+
+// Release map button shown next to each bowler: a raised hand releasing a ball over the stumps.
+const ReleaseMapIcon: React.FC<{ bowlerName: string; onClick: () => void }> = ({ bowlerName, onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className={CHART_BUTTON}
+    aria-label={`Release map for ${bowlerName}`}
+  >
+    <svg viewBox="0 0 20 20" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" aria-hidden="true">
+      <line x1="9" y1="12" x2="9" y2="18" />
+      <line x1="11" y1="12" x2="11" y2="18" />
+      <line x1="13" y1="12" x2="13" y2="18" />
+      <line x1="2" y1="18.4" x2="18" y2="18.4" />
+      <path d="M4 15 C4.5 9.5 5.5 6 6.5 4" />
+      <circle cx="6.8" cy="2.8" r="1.5" fill="currentColor" stroke="none" />
+      <path d="M9.5 4.2 h2.5 M10 6.4 h3" strokeDasharray="1 1.4" />
+    </svg>
+    <span>Release map</span>
+  </button>
+);
+
+// `onBeehive` is omitted for super overs: those balls live on a separate match record.
+const BattingTable: React.FC<{ batsmen: Batsman[]; matchId: string; onBeehive?: (batter: Batsman) => void }> = ({ batsmen, matchId, onBeehive }) => (
   <div className="overflow-x-auto">
     <table className="w-full text-left border-collapse">
       <thead>
@@ -326,7 +376,12 @@ const BattingTable: React.FC<{ batsmen: Batsman[]; matchId: string }> = ({ batsm
           </tr>
         ) : batsmen.map((b, i) => (
           <tr key={i}>
-            <td className="py-3 pr-4"><PlayerLink matchId={matchId} name={b.name} player={b} /></td>
+            <td className="py-3 pr-4">
+              <span className="inline-flex flex-wrap items-center gap-2">
+                <PlayerLink matchId={matchId} name={b.name} player={b} />
+                {onBeehive && b.id && <BeehiveIcon batterName={b.name} onClick={() => onBeehive(b)} />}
+              </span>
+            </td>
             <td className="py-3 px-4 text-slate-700">{getOutDetailsString(b.outdetails)}</td>
             <td className="py-3 px-4 text-right font-bold text-slate-900">{b.runs}</td>
             <td className="py-3 px-4 text-right text-slate-800">{b.balls}</td>
@@ -340,7 +395,35 @@ const BattingTable: React.FC<{ batsmen: Batsman[]; matchId: string }> = ({ batsm
   </div>
 );
 
-const BowlingTable: React.FC<{ bowlers: Bowler[]; matchId: string }> = ({ bowlers, matchId }) => (
+// Pitch map button shown next to each bowler: the pitch seen from above, with
+// the stumps, both creases and one ball's pitching point. Opens the bowler's pitch map.
+const PitchMapIcon: React.FC<{ bowlerName: string; onClick: () => void }> = ({ bowlerName, onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className={CHART_BUTTON}
+    aria-label={`Pitch map for ${bowlerName}`}
+  >
+    <svg viewBox="0 0 14 20" className="w-3 h-4" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" aria-hidden="true">
+      <rect x="2" y="1" width="10" height="18" rx="1.5" />
+      <line x1="2" y1="4.5" x2="12" y2="4.5" />
+      <line x1="2" y1="15.5" x2="12" y2="15.5" />
+      <line x1="5.5" y1="2.2" x2="5.5" y2="4.5" />
+      <line x1="7" y1="2.2" x2="7" y2="4.5" />
+      <line x1="8.5" y1="2.2" x2="8.5" y2="4.5" />
+      <circle cx="8" cy="10.5" r="1.4" fill="currentColor" stroke="none" />
+    </svg>
+    <span>Pitch map</span>
+  </button>
+);
+
+// `onPitchMap` / `onReleaseMap` are omitted for super overs: those balls live on a separate match record.
+const BowlingTable: React.FC<{
+  bowlers: Bowler[];
+  matchId: string;
+  onPitchMap?: (bowler: Bowler) => void;
+  onReleaseMap?: (bowler: Bowler) => void;
+}> = ({ bowlers, matchId, onPitchMap, onReleaseMap }) => (
   <div className="overflow-x-auto mt-8">
     <table className="w-full text-left border-collapse">
       <thead>
@@ -360,7 +443,13 @@ const BowlingTable: React.FC<{ bowlers: Bowler[]; matchId: string }> = ({ bowler
           </tr>
         ) : bowlers.map((bw, i) => (
           <tr key={i}>
-            <td className="py-3 pr-4"><PlayerLink matchId={matchId} name={bw.name} player={bw} /></td>
+            <td className="py-3 pr-4">
+              <span className="inline-flex flex-wrap items-center gap-2">
+                <PlayerLink matchId={matchId} name={bw.name} player={bw} />
+                {onPitchMap && bw.id && <PitchMapIcon bowlerName={bw.name} onClick={() => onPitchMap(bw)} />}
+                {onReleaseMap && bw.id && <ReleaseMapIcon bowlerName={bw.name} onClick={() => onReleaseMap(bw)} />}
+              </span>
+            </td>
             <td className="py-3 px-4 text-right text-slate-800">{bw.overs}</td>
             <td className="py-3 px-4 text-right text-slate-800">{bw.maiden}</td>
             <td className="py-3 px-4 text-right text-slate-800">{bw.runs_given}</td>
@@ -839,6 +928,10 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({ scorecard, superOv
   const team2 = scorecard?.innings_2?.team_name || scorecard?.awayTeam || "Team 2";
 
   const [activeInnings, setActiveInnings] = useState<'1st' | '2nd'>('1st');
+  const [pitchMapFor, setPitchMapFor] = useState<{ id: string; name: string; innings: number } | null>(null);
+  const closePitchMap = useCallback(() => setPitchMapFor(null), []);
+  const [beehiveFor, setBeehiveFor] = useState<{ mode: 'beehive' | 'release'; id: string; name: string; innings: number } | null>(null);
+  const closeBeehive = useCallback(() => setBeehiveFor(null), []);
 
   const innings = activeInnings === '1st' ? scorecard?.innings_1 : scorecard?.innings_2;
   const teamName = activeInnings === '1st' ? team1 : team2;
@@ -885,15 +978,49 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({ scorecard, superOv
             </p>
           </div>
 
-          <BattingTable batsmen={batsmen} matchId={matchId} />
+          <BattingTable
+            batsmen={batsmen}
+            matchId={matchId}
+            onBeehive={(b) => b.id && setBeehiveFor({ mode: 'beehive', id: b.id, name: b.name, innings: activeInnings === '1st' ? 1 : 2 })}
+          />
 
           {batsmen.length > 0 && (
             <ExtrasAndTotal innings={innings} resultSuffix={` · RR ${innings?.run_rate ?? '0.0'}`} />
           )}
 
-          <BowlingTable bowlers={bowlers} matchId={matchId} />
+          <BowlingTable
+            bowlers={bowlers}
+            matchId={matchId}
+            onPitchMap={(bw) => bw.id && setPitchMapFor({ id: bw.id, name: bw.name, innings: activeInnings === '1st' ? 1 : 2 })}
+            onReleaseMap={(bw) => bw.id && setBeehiveFor({ mode: 'release', id: bw.id, name: bw.name, innings: activeInnings === '1st' ? 1 : 2 })}
+          />
         </div>
       </div>
+
+      {pitchMapFor && (
+        <PitchMapModal
+          key={`${pitchMapFor.id}-${pitchMapFor.innings}`}
+          isOpen
+          onClose={closePitchMap}
+          matchId={matchId}
+          bowlerId={pitchMapFor.id}
+          bowlerName={pitchMapFor.name}
+          innings={pitchMapFor.innings}
+        />
+      )}
+
+      {beehiveFor && (
+        <BeehiveModal
+          key={`${beehiveFor.mode}-${beehiveFor.id}-${beehiveFor.innings}`}
+          isOpen
+          onClose={closeBeehive}
+          matchId={matchId}
+          mode={beehiveFor.mode}
+          playerId={beehiveFor.id}
+          playerName={beehiveFor.name}
+          innings={beehiveFor.innings}
+        />
+      )}
 
       <FallOfWicketsCard fow={fow} heading="Fall of Wickets" />
       <PartnershipsCard innings={innings} heading="Partnerships Analysis" />
